@@ -2,7 +2,7 @@
 
 Android APRS station map, two-way messaging and offline regional navigation.
 
-**Android · [Download APRSERJa.apk](https://github.com/kj4dxk/APRSERJa/releases/latest/download/APRSERJa.apk)** · [Release 2026.11.22.1101 and checksum](https://github.com/kj4dxk/APRSERJa/releases/tag/2026.11.22.1101)
+**Android · [Download APRSERJa.apk](https://github.com/kj4dxk/APRSERJa/releases/latest/download/APRSERJa.apk)** · [Latest release and checksum](https://github.com/kj4dxk/APRSERJa/releases/latest)
 
 [Windows · APRSERJ64](https://github.com/kj4dxk/APRSERJ64) · [iPhone, iPad, and Mac · APRSERJi](https://github.com/jpwatters/APRSERJi)
 
