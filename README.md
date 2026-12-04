@@ -49,3 +49,11 @@ The debug build includes emulator smoke tests for shared APRS-IS reception, two-
 New application code uses the GNU Affero General Public License v3. See [LICENSE](LICENSE). The project follows the license choice of [APRSISMO](https://github.com/APRSFoundation/APRSISMO). Android owns the map and routing interface and uses [aprs-core](https://github.com/kj4dxk/aprs-core) for APRS-IS, packet decoding and durable chats. The app imports the existing history and outbox for this app installation on first launch after updating.
 
 The bundled Boston map data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The original XML is included in the source and APK.
+
+## Local POS overlays and updates
+
+Open **Local POS overlay → Import .pos file** to select an APRS position file. Names, symbols, channel overlays and descriptions remain local; they are never transmitted. Select **Show location** to center on an entry, or **Clear overlay** to remove it. The imported overlay survives restarts.
+
+**Update from GitHub** opens the latest release page in your browser. Download APRSERJa.apk and install it over your existing copy, then check the version shown at the top. Keep the existing installation and data when updating. The public APK must retain the original release signing certificate.
+
+The bundled APRS symbol vectors are shared with APRSERJ64; see src/main/assets/aprs-symbols/README.md for provenance.

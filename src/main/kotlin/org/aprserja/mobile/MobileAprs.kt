@@ -228,7 +228,8 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         val points = JSONArray()
         for (station in stations) {
             points.put(JSONObject().put("name", station.callsign)
-                .put("lat", station.latitude).put("lon", station.longitude))
+                .put("lat", station.latitude).put("lon", station.longitude)
+                .put("table",station.symbolTable.toString()).put("symbol",station.symbol.toString()))
         }
         event("stations", points.toString())
     }

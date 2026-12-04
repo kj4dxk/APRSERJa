@@ -118,10 +118,34 @@ public class Main extends Activity {
     private static final String REGION_URL="https://maps.aprserja.invalid/region.osm";
     @JavascriptInterface public boolean hasImportedRegion(){return new File(getFilesDir(),"region.osm").isFile();}
     @JavascriptInterface public void region(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),1));}
+    @JavascriptInterface public void importPositions(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),3));}
+    @JavascriptInterface public void updates(){runOnUiThread(()->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/kj4dxk/APRSERJa/releases/latest"))));}
+    @JavascriptInterface public String version(){return BuildConfig.VERSION_NAME;}
     protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(req==2){aprs.exportGpx(this,data.getData());return;}
+        if(req==3){
+            final android.net.Uri source=data.getData();
+            new Thread(()->{
+                try(InputStream in=getContentResolver().openInputStream(source)) {
+                    if(in==null)throw new IOException("Cannot open the selected POS file");
+                    ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
+                    while((n=in.read(buffer))!=-1){if(bytes.size()+n>20_000_000)throw new IOException("POS file exceeds 20 MB");bytes.write(buffer,0,n);}
+                    org.aprsfoundation.core.AprsPosContent report=org.aprsfoundation.core.AprsPosFiles.INSTANCE.parseReport(bytes.toString("UTF-8"),20000);
+                    java.util.List<org.aprsfoundation.core.AprsStation> points=report.getPoints();
+                    if(points.isEmpty()&&report.getInvalidEntries()>0)throw new IOException(report.getProblems().get(0));
+                    org.json.JSONArray json=new org.json.JSONArray();
+                    for(org.aprsfoundation.core.AprsStation point:points)json.put(new JSONObject()
+                        .put("name",point.getCallsign()).put("lat",point.getLatitude()).put("lon",point.getLongitude())
+                        .put("table",String.valueOf(point.getSymbolTable())).put("symbol",String.valueOf(point.getSymbol())).put("comment",point.getComment()));
+                    String status="Imported "+points.size()+" locations"+(report.getInvalidEntries()==0?"":"; skipped "+report.getInvalidEntries()+" invalid entries: "+report.getProblems().get(0));
+                    getSharedPreferences("radio",0).edit().putString("pos_points",json.toString()).putString("pos_status",status).commit();
+                    session.publish("positions",json.toString());
+                    session.publish("positionsStatus",status);
+                } catch(Exception e){event("diagnostic","POS import failed: "+e.getMessage());}
+            },"pos-import").start();return;
+        }
         if(req!=1)return;
         final android.net.Uri source=data.getData();
         new Thread(()->{

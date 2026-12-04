@@ -117,7 +117,23 @@ public class Smoke extends Instrumentation {
             Main a=(Main)startActivitySync(new Intent(c,Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             web=(WebView)((android.view.ViewGroup)a.findViewById(android.R.id.content)).getChildAt(0);
             await("typeof roads!=='undefined' && roads.length>0");
-            if(phase.equals("large-region")){
+            if(phase.equals("pos")){
+                File overlay=new File(c.getCacheDir(),"fixture.pos");
+                try(var out=new FileOutputStream(overlay)) {
+                    out.write(("* local fixture\nKIH58!3329.10N408548.53WU Test transmitter A\nKIH51!3321.23N408909.WU Missing digits\nWNG642!3420.66N608626.33WU Test transmitter B\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                runOnMainSync(()->a.onActivityResult(3,Activity.RESULT_OK,new Intent().setData(android.net.Uri.fromFile(overlay))));
+                await("posPoints.length===2 && posPoints[0].name==='KIH58' && posPoints[0].table==='4' && posPoints[0].symbol==='U'");
+                await("symbolImages.has('aprs-symbols/alternate/55.svg') && symbolImages.get('aprs-symbols/alternate/55.svg').naturalWidth>0");
+                await("el('pos-description').textContent.includes('skipped 1 invalid')");
+                js("el('pos-locate').click()");
+                await("el('pos-description').textContent.includes('Test transmitter A') && JSON.parse(Radio.read('pos_points')).length===2");
+                report.putString("overlay",js("JSON.stringify(posPoints)"));
+            }else if(phase.equals("pos-restore")){
+                await("posPoints.length===2 && el('pos-list').options.length===2");
+                js("el('pos-clear').click()");
+                await("posPoints.length===0 && Radio.read('pos_points')==='[]'");
+            }else if(phase.equals("large-region")){
                 await("places.some(place=>place.label==='Large region QA')");
                 await("""
                     (() => {
