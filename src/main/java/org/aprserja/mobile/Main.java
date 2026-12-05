@@ -9,6 +9,37 @@ import org.json.JSONObject;
 
 public class Main extends Activity {
     private WebView view;
+    private final java.util.concurrent.ThreadPoolExecutor locationSearch = new java.util.concurrent.ThreadPoolExecutor(
+        1,1,0,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1),
+        new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+    private static MapLocation locationReference(double lat,double lon) {
+        try{return new MapLocation(lat,lon);}catch(IllegalArgumentException invalid){return null;}
+    }
+    @JavascriptInterface public String parseLocation(String text,double lat,double lon) {
+        return DestinationLookup.toJson(DestinationInput.prepare(text==null?"":text,locationReference(lat,lon)));
+    }
+    @JavascriptInterface public String locationSearchUrl() {
+        String saved=read("location-search-url");if(!saved.trim().isEmpty())return saved;
+        java.util.Properties defaults=new java.util.Properties();
+        try(InputStream input=getAssets().open("navigation.properties")){defaults.load(input);}
+        catch(IOException error){return "";}
+        return defaults.getProperty("place_search_url","");
+    }
+    @JavascriptInterface public String setLocationSearchUrl(String value) {
+        try {DestinationLookup.validateEndpoint(value.trim());save("location-search-url",value.trim());return "";}
+        catch(Exception error){return error.getMessage();}
+    }
+    @JavascriptInterface public void findLocation(String text,double lat,double lon,int requestId) {
+        if(text==null || text.length()>4096)return;
+        locationSearch.execute(()->{
+            JSONObject result;
+            try {
+                result=new JSONObject(DestinationLookup.toJson(new DestinationLookup(locationSearchUrl()).resolve(text,locationReference(lat,lon))));
+            }catch(Exception error){result=new JSONObject();try{result.put("results",new org.json.JSONArray());result.put("error","Location lookup failed. Check your connection or paste coordinates. "+error.getMessage());}catch(org.json.JSONException ignored){}}
+            try {result.put("requestId",requestId);result.put("input",text);}catch(org.json.JSONException ignored){}
+            event("locationResults",result.toString());
+        });
+    }
     private android.speech.tts.TextToSpeech tts;
     private boolean voiceReady;
     private RadioApplication session;
@@ -214,5 +245,5 @@ public class Main extends Activity {
         TrackingService.command(this,TrackingService.RADIO_OFF);
     });}
     @JavascriptInterface public void connect(String host,int port,String call,String pass,double lat,double lon){aprs.connect(host,port,call,pass,lat,lon);}
-    protected void onDestroy(){session.detach(screen);tts.shutdown();super.onDestroy();}
+    protected void onDestroy(){locationSearch.shutdownNow();session.detach(screen);tts.shutdown();super.onDestroy();}
 }

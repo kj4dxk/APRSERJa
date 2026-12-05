@@ -34,13 +34,17 @@ Rig diagnostics identifies the protocol and radio channel, counts received packe
 
 ## Maps and navigation
 
-A small downtown Boston extract ships with the app. Import an OpenStreetMap XML extract under 20 MB to use another region. Search for an address, set the start, search for the destination and select **Drive here** or **Walk here**. Start GPS to follow your position and use it as the driving origin. Driving directions use a locally installed English Android text-to-speech voice. GPS recording continues with the screen off. Keep the map open for voice guidance.
+A small downtown Boston extract ships with the app. Import an OpenStreetMap XML extract under 20 MB to use another region. In **Location search & directions**, paste a full address, coordinates, a Google Maps link or a Plus Code, then select **Find location** (or press Enter). Choose a matching result and check its decimal coordinates before selecting **Set start**, **Drive here** or **Walk here**.
+
+Decimal degrees, degrees/minutes/seconds, APRS coordinates and full Plus Codes resolve offline. A bare short Plus Code uses GPS or the current map center as its nearby reference. A short code with a locality, such as `CWC8+R9 Mountain View, California`, looks up that locality instead. Full addresses and Google Maps shared links use the online search service only when you submit a search; typing continues to filter addresses in the loaded region offline. **Online place search service** lets you change the HTTPS Photon endpoint. Coordinates are passed to the existing OSM walking/driving router; routing still requires an imported region containing connected roads near both endpoints. An input change invalidates earlier results, and ambiguous results require a selection. Start GPS to follow your position and use it as the driving origin. Driving directions use a locally installed English Android text-to-speech voice. GPS recording continues with the screen off. Keep the map open for voice guidance.
 
 Driving uses shortest distance, road access tags and directed road segments. Driving honors ordinary node-based turn restrictions and recalculates the route after sustained GPS deviation. Restrictions that pass through another way, conditional access, lane guidance, and live traffic remain outside this preview. Check road signs and local rules.
 
 ## Build and test
 
 Clone with `--recurse-submodules` or run `git submodule update --init`. Use JDK 17, Android SDK 36 and the included Gradle wrapper. Run `./gradlew assembleDebug assembleRelease bundleRelease`. For a release, set version.txt to a new America/New_York timestamp in YYYY.MM.DD.HHmm format and use the same Git tag. The public APK uses a release signing key.
+
+Run `./gradlew testDebugUnitTest` and `node scripts/test-location-input.cjs` for location parsing, geocoder response and search-state tests. Set `APRSERJA_LIVE_LOCATION_TEST=1` when running the Gradle test task to also check a public postal address and a public Google Maps shared link.
 
 The debug build includes emulator smoke tests for shared APRS-IS reception, two-way chat, legacy outbox import, recovery after force-stop, receive-only login, offline routing and GPS. The TNC smoke tests cover simulated KISS, raw AGWPE, and TNC2 endpoints, including reception with RF transmit disabled.
 
@@ -57,3 +61,5 @@ Open **Local POS overlay → Import .pos file** to select an APRS position file.
 **Update from GitHub** opens the latest release page in your browser. Download APRSERJa.apk and install it over your existing copy, then check the version shown at the top. Keep the existing installation and data when updating. The public APK must retain the original release signing certificate.
 
 The bundled APRS symbol vectors are shared with APRSERJ64; see src/main/assets/aprs-symbols/README.md for provenance.
+
+Plus Code decoding uses Google Open Location Code 1.0.4, licensed under Apache 2.0; the license is bundled in `src/main/assets/licenses/open-location-code.txt`.

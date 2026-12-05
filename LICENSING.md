@@ -33,3 +33,7 @@ third-party requirements. This notice grants no additional rights to portions
 for which no third-party redistribution permission has been established.
 
 Existing repository license files retained unchanged: LICENSE.
+
+## Open Location Code
+
+Plus Code decoding uses Google Open Location Code 1.0.4 under Apache License 2.0. Upstream: https://github.com/google/open-location-code. The license is distributed with the APK in `src/main/assets/licenses/open-location-code.txt`.

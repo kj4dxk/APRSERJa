@@ -55,8 +55,54 @@ if(walk){for(const [s,d] of [[a,b],[b,a]]){if(!edges.has(s))edges.set(s,[]);edge
  scale=bounds?Math.min(120000,0.9*map.clientWidth/Math.max(.001,+bounds.getAttribute("maxlon")- +bounds.getAttribute("minlon"))):80000;
  el("directions").textContent="Choose a starting address.";search();draw();
 }
-function search(){let q=el("query").value.toLowerCase().trim();el("places").replaceChildren();for(let i=0;i<places.length&&el("places").length<80;i++)if(places[i].label.toLowerCase().includes(q))el("places").add(new Option(places[i].label,i));}
-function selected(){return places[el("places").value]?.p;}
+let locationResults=[],locationRequest=0,locationQuery="",locationBusy=false;
+function referenceLocation(){return fix||center||{lat:NaN,lon:NaN};}
+function coordinateText(p){return p.lat.toFixed(6)+", "+p.lon.toFixed(6);}
+function locationLabel(result){const coordinates=coordinateText(result.p);return result.label===coordinates?coordinates:result.label+" · "+coordinates;}
+function validLocation(p){return p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;}
+function showLocationResults(results,message,choose=false){
+ locationResults=results.filter(r=>validLocation(r.p));
+ el("places").replaceChildren(...locationResults.map((r,i)=>new Option(locationLabel(r),i)));
+ if(choose&&locationResults.length>1)el("places").selectedIndex=-1;
+ el("location-status").textContent=message;
+ if(el("places").selectedIndex>=0)showLocationPreview();
+}
+function showLocationPreview(){
+ const result=locationResults[el("places").value];
+ if(result)el("location-status").textContent=locationLabel(result)+(result.explanation?" · "+result.explanation:"");
+}
+function search(){
+ locationQuery=el("query").value.trim();locationRequest++;locationBusy=false;el("find-location").disabled=false;
+ const ref=referenceLocation();
+ const parsed=JSON.parse(Radio.parseLocation(locationQuery,ref.lat,ref.lon));
+ if(parsed.results.length){showLocationResults(parsed.results.map(r=>({label:r.label,p:{lat:r.lat,lon:r.lon},explanation:r.explanation})),"");return;}
+ const q=locationQuery.toLowerCase();
+ if(!q||parsed.needsLookup){
+  const matches=places.filter(p=>p.label.toLowerCase().includes(q)).slice(0,80);
+  showLocationResults(matches,matches.length?"Choose a local result, or find an address online.":"Select Find location to look up this address or shared map link.",true);
+ }else showLocationResults([],parsed.error||"Check this location.");
+}
+function findLocation(){
+ if(locationBusy)return;
+ if(!el("query").value.trim()){el("location-status").textContent="Enter an address, coordinates, Plus Code or Google Maps link.";return;}
+ search();
+ const ref=referenceLocation(),parsed=JSON.parse(Radio.parseLocation(locationQuery,ref.lat,ref.lon));
+ if(!parsed.needsLookup)return;
+ locationBusy=true;el("find-location").disabled=true;el("location-status").textContent="Finding location…";
+ Radio.findLocation(locationQuery,ref.lat,ref.lon,locationRequest);
+}
+function receiveLocationResults(result){
+ if(result.requestId!==locationRequest||result.input!==el("query").value.trim())return;
+ locationBusy=false;el("find-location").disabled=false;
+ showLocationResults((result.results||[]).map(r=>({label:r.label,p:{lat:r.lat,lon:r.lon},explanation:r.explanation})),result.error||"Choose a location, then set the start or request directions.",true);
+}
+function selected(){return locationQuery===el("query").value.trim()?locationResults[el("places").value]?.p:null;}
+function requireDestination(){
+ const p=selected();if(p)return p;
+ if(el("query").value.trim())findLocation();
+ el("directions").textContent="Choose a matching location from the results, then request directions.";
+ return null;
+}
 function snap(p,network=graph){let best=null,dist=.25;for(const n of network.keys()){const d=km(n,p);if(d<dist){best=n;dist=d;}}return best;}
 function route(a,b,network=graph){
  const byTurn=network===driving, key=(node,previous)=>byTurn&&restrictions.has(node.id)?node.id+"/"+(previous?.id||""):node.id;
@@ -115,6 +161,7 @@ function queueMessage(){
  Radio.queueChat(callsign("call"),callsign("peer"),el("message").value);
 }
 function receive(type,data){
+ if(type==="locationResults"){receiveLocationResults(JSON.parse(data));return;}
  if(type==="positions"){setPositions(data,true);return;}
  if(type==="positionsStatus"){el('pos-description').textContent=data;return;}
  if(type==="setupReading"){el("setupReading").textContent+=" · "+data;return;}
@@ -163,9 +210,13 @@ function receive(type,data){
   draw();
  }
 }
-el("start").onclick=()=>{origin=selected()&&snap(selected());el("directions").textContent=origin?"Choose a destination.":"No nearby walking path";};
-el("route").onclick=()=>{destination=null;cues=[];const dest=selected()&&snap(selected());if(!origin||!dest){el("directions").textContent="Choose endpoints near a walking path";return;}const result=route(origin,dest);path=result[0];el("directions").textContent=path.length?result[1].toFixed(2)+" km walking":"No connected walking route";draw();};
-el("query").oninput=search;el("importer").onclick=()=>Radio.region();el("zin").onclick=()=>{scale*=1.5;draw();};el("zout").onclick=()=>{scale/=1.5;draw();};
+el("start").onclick=()=>{const point=requireDestination();if(!point)return;origin=snap(point);el("directions").textContent=origin?"Choose a destination.":"No nearby walking path";};
+el("route").onclick=()=>{destination=null;cues=[];const point=requireDestination();if(!point)return;const dest=snap(point);if(!origin||!dest){el("directions").textContent="Choose endpoints near a walking path";return;}const result=route(origin,dest);path=result[0];el("directions").textContent=path.length?result[1].toFixed(2)+" km walking":"No connected walking route";draw();};
+el("query").oninput=search;el("query").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();findLocation();}};
+el("find-location").onclick=findLocation;el("places").onchange=showLocationPreview;
+el("location-service").value=Radio.locationSearchUrl();el("save-location-service").onclick=()=>{
+ const error=Radio.setLocationSearchUrl(el("location-service").value);el("location-service-status").textContent=error||"Search service saved.";
+};el("importer").onclick=()=>Radio.region();el("zin").onclick=()=>{scale*=1.5;draw();};el("zout").onclick=()=>{scale/=1.5;draw();};
 map.onpointerdown=e=>{drag=[e.clientX,e.clientY];map.setPointerCapture(e.pointerId);};map.onpointermove=e=>{if(!drag)return;center={lon:center.lon-(e.clientX-drag[0])/scale,lat:center.lat+(e.clientY-drag[1])*Math.cos(center.lat*Math.PI/180)/scale};drag=[e.clientX,e.clientY];draw();};map.onpointerup=map.onpointercancel=()=>drag=null;
 el("connect").onclick=()=>{const account=callsign("call");Radio.save("call",account);el("call").value=account;history();Radio.connect(el("host").value,+el("port").value,account,el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
 el("locate").onclick=()=>{const id=el("stations").value;if(!stations.has(id))return;center=stations.get(id);el("peer").value=id;draw();history();};
@@ -188,7 +239,7 @@ if(Radio.hasImportedRegion())loadImportedRegion();
 function bearing(a,b){return Math.atan2((b.lon-a.lon)*Math.cos(a.lat*Math.PI/180),b.lat-a.lat)*180/Math.PI;}
 el("gps").onclick=()=>el("gps").textContent==="Stop GPS"?Radio.stopTracking():Radio.track();
 el("drive").onclick=()=>{
- const start=fix||origin,end=selected();if(!start||!end){el("directions").textContent="Set a start or enable GPS, then choose a destination.";return;}
+ const end=requireDestination();if(!end)return;const start=fix||origin;if(!start){el("directions").textContent="Set a start or enable GPS, then choose a destination.";return;}
  destination=end;deviations=0;lastReroute=Date.now();driveFrom(start,end);
 };
 function distanceToSegment(point,a,b){
@@ -207,7 +258,8 @@ function checkRouteProgress(){
 }
 function driveFrom(start,end){
  const a=snap(start,driving),b=snap(end,driving);
- const [points,length]=a&&b?route(a,b,driving):[[],0];path=points;cues=[];draw();
+ if(!a||!b){path=[];cues=[];el("directions").textContent="No nearby road at the start or destination. Open an OSM region covering both locations.";draw();return;}
+ const [points,length]=route(a,b,driving);path=points;cues=[];draw();
  if(points.length<2){el("directions").textContent=points.length?"Already at destination":"No connected driving route in this region";return;}
  let last="";
  for(let i=0;i<points.length-1;i++){const p=points[i],q=points[i+1],name=streetNames.get(p.id+"/"+q.id);const angle=i?(bearing(p,q)-bearing(points[i-1],p)+540)%360-180:0;

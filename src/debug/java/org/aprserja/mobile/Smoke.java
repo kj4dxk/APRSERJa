@@ -12,6 +12,11 @@ import org.aprsfoundation.core.RadioPacket;
 
 public class Smoke extends Instrumentation {
     Bundle args; WebView web;
+    private static byte[] readAll(InputStream input)throws IOException {
+        ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] buffer=new byte[8192];
+        for(int count;(count=input.read(buffer))!=-1;)output.write(buffer,0,count);
+        return output.toByteArray();
+    }
     public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
     String js(String script)throws Exception{
         CompletableFuture<String> result=new CompletableFuture<>();
@@ -105,7 +110,7 @@ public class Smoke extends Instrumentation {
             }
             if(phase.equals("large-region")) {
                 try(InputStream input=c.getAssets().open("boston.osm"); var output=new FileOutputStream(new File(c.getFilesDir(),"region.osm"))){
-                    String raw=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+                    String raw=new String(readAll(input),java.nio.charset.StandardCharsets.UTF_8);
                     int end=raw.lastIndexOf("</osm>");
                     output.write(raw.substring(0,end).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     output.write("<node id=\"999999999999\" lat=\"42.355\" lon=\"-71.06\"><tag k=\"name\" v=\"Large region QA\"/></node><!--".getBytes());
@@ -176,7 +181,7 @@ public class Smoke extends Instrumentation {
                                 throw new IOException("TNC did not acknowledge in the background");
                             try(var launch=getUiAutomation().executeShellCommand("am start -W -n "+c.getPackageName()+"/org.aprserja.mobile.Main");
                                 var response=new android.os.ParcelFileDescriptor.AutoCloseInputStream(launch)) {
-                                response.readAllBytes();
+                                readAll(response);
                             }
                             await("el('status').textContent==='Verified as N0MIX' && el('tnc-status').textContent.includes('transmit enabled')");
                             js("el('tnc-stop').click()");
