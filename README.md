@@ -78,7 +78,7 @@ The bundled Boston map data is © [OpenStreetMap contributors](https://www.opens
 
 Open **Local POS overlay → Import .pos file** to select an APRS position file. Names, symbols, channel overlays and descriptions remain local; they are never transmitted. Select **Show location** to center on an entry, or **Clear overlay** to remove it. The imported overlay survives restarts.
 
-**Update from GitHub** opens the latest release page in your browser. Download APRSERJa.apk and install it over your existing copy, then check the version in Tools. Keep the existing installation and data when updating. The public APK must retain the original release signing certificate.
+Open **Tools → Check for updates** to check the public GitHub release. Tap **Download**, then **Install**. APRSERJa checks the APK checksum, package, version and signing certificate before opening Android’s installer. On the first update, Android may ask you to allow installs from APRSERJa. Confirm the update to keep your settings, chats and downloaded maps.
 
 The bundled APRS symbol vectors are shared with APRSERJ64; see src/main/assets/aprs-symbols/README.md for provenance.
 

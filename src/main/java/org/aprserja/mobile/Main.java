@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 public class Main extends Activity {
     private WebView view;
+    private final AppUpdates appUpdates=new AppUpdates(this);
     private final java.util.concurrent.ThreadPoolExecutor locationSearch = new java.util.concurrent.ThreadPoolExecutor(
         1,1,0,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1),
         new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
@@ -206,7 +207,7 @@ public class Main extends Activity {
         runOnUiThread(()->{if(!isDestroyed())view.evaluateJavascript("receive("+JSONObject.quote(type)+","+JSONObject.quote(data)+")",null);});
     }
     public void onCreate(Bundle state){
-        super.onCreate(state);session=(RadioApplication)getApplication();tts=new android.speech.tts.TextToSpeech(this,status->{if(status==0){for(android.speech.tts.Voice voice:tts.getVoices()==null?java.util.Collections.<android.speech.tts.Voice>emptySet():tts.getVoices()){if(!voice.isNetworkConnectionRequired()&&voice.getLocale().getLanguage().equals("en")){voiceReady=tts.setVoice(voice)==0;break;}}}});
+        super.onCreate(state);appUpdates.restoreState(state);session=(RadioApplication)getApplication();tts=new android.speech.tts.TextToSpeech(this,status->{if(status==0){for(android.speech.tts.Voice voice:tts.getVoices()==null?java.util.Collections.<android.speech.tts.Voice>emptySet():tts.getVoices()){if(!voice.isNetworkConnectionRequired()&&voice.getLocale().getLanguage().equals("en")){voiceReady=tts.setVoice(voice)==0;break;}}}});
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0); view=new WebView(this);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
         frame.setBackgroundColor(android.graphics.Color.rgb(18,58,52));
@@ -247,10 +248,11 @@ public class Main extends Activity {
     @JavascriptInterface public boolean hasImportedRegion(){return new File(getFilesDir(),"region.osm").isFile();}
     @JavascriptInterface public void region(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),1));}
     @JavascriptInterface public void importPositions(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),3));}
-    @JavascriptInterface public void updates(){runOnUiThread(()->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/kj4dxk/APRSERJa/releases/latest"))));}
+    @JavascriptInterface public void updates(){runOnUiThread(appUpdates::checkNow);}
     @JavascriptInterface public String version(){return BuildConfig.VERSION_NAME;}
     protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
+        if(req==41){appUpdates.permissionReturned();return;}
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(req==2){aprs.exportGpx(this,data.getData());return;}
         if(req==3){
@@ -359,5 +361,6 @@ public class Main extends Activity {
         if(!pageReady||android.os.Build.VERSION.SDK_INT>=33){super.onBackPressed();return;}
         view.evaluateJavascript("atlas.back()",handled->{if(!"true".equals(handled))super.onBackPressed();});
     }
-    protected void onDestroy(){cancelMapLocation();locationSearch.shutdownNow();session.detach(screen);tts.shutdown();super.onDestroy();}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);appUpdates.saveState(state);}
+    protected void onDestroy(){appUpdates.close();cancelMapLocation();locationSearch.shutdownNow();session.detach(screen);tts.shutdown();super.onDestroy();}
 }
