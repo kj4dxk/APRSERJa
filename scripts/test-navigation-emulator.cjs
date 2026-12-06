@@ -17,6 +17,7 @@ const shell=(...args)=>execFileSync(adb,["-s",device,"shell",...args],{encoding:
   await cmd("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:p.x,y:p.y}]});await cmd("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await wait(150);
  }
  async function search(text){
+  if(!await js("el('query').getClientRects().length>0"))await tap("[data-nav=tools]");
   await wait(700); // A preceding action can already have opened the destination keyboard.
   if(!await js("document.activeElement===el('query') && innerHeight<portraitHeight-100"))await tap("#query");
   // Wait for Android to finish resizing the WebView around the soft keyboard.
@@ -32,7 +33,7 @@ const shell=(...args)=>execFileSync(adb,["-s",device,"shell",...args],{encoding:
   await until("typeof graph==='object' && graph.size>0");shell("wm","user-rotation","lock","0");await wait(350);
   await js("window.portraitHeight=innerHeight");
   assert.ok(await js("map.clientHeight/innerHeight>.65"),"Map must dominate home");
-  assert.ok(await js("el('query').getBoundingClientRect().top>innerHeight*.65"),"Search must be within thumb reach");
+  assert.equal(await js("el('query').getClientRects().length"),0,"Closed menu should leave the map clear");
   const points=await js("(()=>{const a=[...driving.keys()].find(n=>driving.get(n).some(m=>graph.has(m))&&graph.has(n));return [a,driving.get(a).find(m=>graph.has(m))].map(n=>n.lat+','+n.lon)})()");
   await search(points[0]);await tap("#start");await until("JSON.parse(localStorage.mapSession).start?.label");await search(points[1]);await tap("#place-route");
   await until("path.length>=2&&!el('begin-trip').hidden");assert.equal(await js("el('from-name').textContent"),await js("JSON.parse(localStorage.mapSession).start.label"));

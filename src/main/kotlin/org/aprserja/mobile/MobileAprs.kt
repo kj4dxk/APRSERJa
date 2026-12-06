@@ -132,7 +132,8 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         }
     }
 
-    fun connect(host: String, port: Int, call: String, pass: String, lat: Double, lon: Double) {
+    private var centerStartupFilter=false
+    @JvmOverloads fun connect(host: String, port: Int, call: String, pass: String, lat: Double, lon: Double, startup:Boolean=false) {
         scope.launch {
             val config = try {
                 AprsIsConfig(call, pass, host.trim(), port, lat, lon,
@@ -147,6 +148,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             stopInternet()
             val next = AprsIsClient()
             internetAccount=call
+            centerStartupFilter=startup
             client = next
             val internetRepository=object : ChatRepository by store {
                 override suspend fun pending(account: String): List<PendingChat> =
@@ -154,6 +156,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             }
             internetChat = ChatSession(call, next, internetRepository, scope) { event("chatError", it) }
             next.start(config)
+            centerFilterOnFix()
             observers = scope.launch {
                 launch {
                     next.state.collect { state ->
@@ -281,6 +284,8 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             location.bearing.takeIf { location.hasBearing() }?.toDouble(),
             location.altitude.takeIf { location.hasAltitude() })
         latestFix=p
+        centerFilterOnFix()
+
         if (preferences.getString("gpx", "on") == "on") {
             val file = track ?: java.io.File(directory, "APRSERJa-" + now + ".gpx").also { track = it }
             recorder.execute {
@@ -302,6 +307,15 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         if (selected !in listOf("genius", "smart") || !link.canSend() || sending?.isActive == true) return
         val decision = policy.evaluate(p, now, true) ?: return
         sendBeacon(link,p,now,decision.reason)
+    }
+
+    private fun centerFilterOnFix(){
+        if(!centerStartupFilter)return
+        val fix=latestFix?.fix ?: return
+        if(System.currentTimeMillis()-fix.timeMillis !in 0..30000)return
+        val current=client ?: return
+        current.receiveFilter.value=org.aprsfoundation.core.AprsFilters.compose(internetAccount,fix.latitude,fix.longitude,100)
+        centerStartupFilter=false
     }
 
     fun beaconNow(){

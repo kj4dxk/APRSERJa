@@ -9,7 +9,7 @@ article{padding:10px 0;border-bottom:1px solid var(--rule)}article p{font-size:1
 #map-controls{top:auto;bottom:16px}
 #map-controls #status-button{font-size:14px;color:var(--accent)}
 #search-bar{order:1}
-body:has([data-panel="messages"]:not([hidden])) #search-bar,body:has([data-panel="tools"]:not([hidden])) #search-bar,body:has([data-panel="offline"]:not([hidden])) #search-bar{display:none}
+
 @media(orientation:portrait){
  #sheet{max-height:48%}
  body:has(#sheet input:focus) #sheet{max-height:68%}
@@ -28,3 +28,12 @@ body:has([data-panel="messages"]:not([hidden])) #search-bar,body:has([data-panel
 label.inside{display:block;position:relative;margin-block:.6rem}
 label.inside span{position:absolute;z-index:1;top:.2rem;left:.65rem;color:#60676c;font-size:.76rem;pointer-events:none}
 label.inside input{display:block;width:100%;background:#fff;color:#172734;padding:1.3rem .6rem .35rem;min-height:3rem}
+
+header{display:flex;min-height:26px;padding:3px 10px}
+#live-summary{font-size:13px;line-height:1.3}
+header[data-alert=true]{background:#773819}
+#sheet #search-bar{display:flex;position:static;margin:0;padding:3px 0;gap:4px}
+#sheet #search-bar[hidden]{display:none}
+#search-bar input{min-width:0;flex:1}
+#signin{box-sizing:border-box;width:min(100%,440px);max-height:88%;overflow:auto;border:0;border-radius:16px 16px 0 0;margin:auto auto 0;padding:16px;background:var(--paper);color:var(--ink)}
+#signin::backdrop{background:#0007}

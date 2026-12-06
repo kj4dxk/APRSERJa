@@ -167,6 +167,7 @@ function queueMessage(){
  Radio.queueChat(callsign("call"),callsign("peer"),el("message").value);
 }
 function receive(type,data){
+ if(typeof updateStrip==="function")updateStrip(type,data);
  if(type==="inbox"){showInbox(JSON.parse(data));return;}
  if(type==="openQso"){const [account,peer]=JSON.parse(data);if(account===callsign("call"))openChat(peer);return;}
  if(type==="beaconResult"){el("beacon-state").textContent=data;return;}
@@ -190,7 +191,7 @@ function receive(type,data){
   return;
  }
  if(type==="tncDeviceError"){const {kind,message}=JSON.parse(data);if(kind===el("tnc-kind").value)el("tnc-devices-status").textContent=message;return;}
- if(type==="status"||type==="tncStatus")el("live-summary").textContent="APRS-IS · "+data;
+
  if(type==="chatError"||type==="queued"){pendingMessage=null;el("send").disabled=false;}
  if(type==="status"||type==="chatError"){el(type==="status"?"status":"chat-status").textContent=data;return;}
  if(type==="queued"){
@@ -237,7 +238,7 @@ el("location-service").value=Radio.locationSearchUrl();el("save-location-service
  const error=Radio.setLocationSearchUrl(el("location-service").value);el("location-service-status").textContent=error||"Search service saved.";
 };el("importer").onclick=()=>Radio.region();mapView.install();installFieldTools();
 el("my-location").onclick=()=>{stopFollowing();coRequest=false;el("gps-state").textContent="Getting your location…";Radio.locateMap();};
-el("connect").onclick=()=>{if(!["host","port","pass"].every(id=>el(id).reportValidity())||!saveCall())return;for(const id of ["host","port","pass"])Radio.save("is-"+id,el(id).value);el("status").textContent="Connecting…";Radio.connect(el("host").value,+el("port").value,callsign("call"),el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
+el("connect").onclick=()=>{if(!["host","port","pass"].every(id=>el(id).reportValidity())||!saveCall())return;for(const id of ["host","port","pass"])Radio.save("is-"+id,el(id).value);Radio.save("is-account",callsign("call"));el("status").textContent="Connecting…";Radio.connect(el("host").value,+el("port").value,callsign("call"),el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
 el("locate").onclick=()=>{const id=el("stations").value;if(!stations.has(id))return;stopFollowing();el("follow").checked=false;center=stations.get(id);el("peer").value=id;draw();history();};
 el("send").onclick=queueMessage;el("peer").oninput=history;el("call").oninput=history;el("call").value=Radio.read("call")||localStorage.call||"";Radio.importChats(localStorage.chats||"",localStorage.outbox||"");history();window.onresize=draw;loadRegion(localStorage.region||Radio.sample());
 let openingRegion=false;

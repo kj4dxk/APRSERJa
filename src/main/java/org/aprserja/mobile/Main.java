@@ -131,7 +131,8 @@ public class Main extends Activity {
 
     @JavascriptInterface public void track(){runOnUiThread(()->{
         if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},9);return;}
-        TrackingService.command(this,TrackingService.GPS_ON);
+        try{TrackingService.command(this,TrackingService.GPS_ON);}
+        catch(IllegalStateException|SecurityException e){event("gpsAvailability","GPS off · reopen the app and tap Start GPS");return;}
         askForTrackingNotifications();
     });}
     private void askForTrackingNotifications() {
@@ -145,6 +146,7 @@ public class Main extends Activity {
     }
     @JavascriptInterface public void stopTracking(){runOnUiThread(()->TrackingService.command(this,TrackingService.GPS_OFF));}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){super.onRequestPermissionsResult(code,names,results);if(code==9&&checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED)track();
+        if(code==9&&!locationAllowed(android.Manifest.permission.ACCESS_FINE_LOCATION))event("gpsAvailability","GPS off · precise location permission needed");
         if(code==MAP_PERMISSION){if(locationAllowed(android.Manifest.permission.ACCESS_COARSE_LOCATION))requestMapLocation();else event("mapLocationError","Allow location access to center the map.");}
         if (code == BLUETOOTH_TNC_PERMISSION && pendingTncDiscovery != null) {
             String kind = pendingTncDiscovery;
@@ -225,7 +227,7 @@ public class Main extends Activity {
         view.getSettings().setUserAgentString(view.getSettings().getUserAgentString()+" APRSERJa/"+BuildConfig.VERSION_NAME+" (github.com/kj4dxk/APRSERJa)");
         view.setWebViewClient(new WebViewClient(){
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
-            public void onPageFinished(WebView v,String url){if(!isDestroyed()){pageReady=true;session.attach(screen);openPendingQso();}}
+            public void onPageFinished(WebView v,String url){if(!isDestroyed()){pageReady=true;session.attach(screen);if(session.setupOpen)event("restoreSignIn","");startStation();openPendingQso();}}
             public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request) {
                 WebResourceResponse offline=session.maps.response(request.getUrl());
                 if(offline!=null)return offline;
@@ -244,6 +246,27 @@ public class Main extends Activity {
         setContentView(frame);
         view.loadUrl("file:///android_asset/index.html");
     }
+    private boolean foreground;
+    @Override protected void onResume(){super.onResume();foreground=true;startStation();}
+    @Override protected void onPause(){foreground=false;super.onPause();}
+    private void startStation(){
+        if(!foreground || !pageReady || session.startupHandled)return;
+        session.startupHandled=true;
+        event("startup","");
+        track();
+    }
+    @JavascriptInterface public void signInVisible(boolean visible){runOnUiThread(()->session.setupOpen=visible);}
+    @JavascriptInterface public void locationSettings(){runOnUiThread(()->{
+        String action=locationAllowed(android.Manifest.permission.ACCESS_FINE_LOCATION)?
+            android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS:android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
+        Intent target=new Intent(action);
+        if(action.equals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS))target.setData(android.net.Uri.parse("package:"+getPackageName()));
+        try{startActivity(target);}catch(ActivityNotFoundException e){event("diagnostic","Open Location in Android Settings.");}
+    });}
+    @JavascriptInterface public void passcodeGuide(){runOnUiThread(()->{
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/kj4dxk/APRSIS32/blob/main/docs/manual/doc-passcode.md")));}
+        catch(ActivityNotFoundException e){event("diagnostic","No browser available for passcode instructions.");}
+    });}
     private static final String REGION_URL="https://maps.aprserja.invalid/region.osm";
     @JavascriptInterface public boolean hasImportedRegion(){return new File(getFilesDir(),"region.osm").isFile();}
     @JavascriptInterface public void region(){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),1));}
@@ -343,6 +366,13 @@ public class Main extends Activity {
         aprs.disconnectRadio();
         TrackingService.command(this,TrackingService.RADIO_OFF);
     });}
+    @JavascriptInterface public boolean saveStation(String account,String pass){
+        if(!org.aprsfoundation.core.AprsProtocol.INSTANCE.validCallsign(account)||!pass.matches("-1|[0-9]{1,5}"))return false;
+        return getSharedPreferences("radio",MODE_PRIVATE).edit().putString("call",account).putString("is-account",account).putString("is-pass",pass).commit();
+    }
+    @JavascriptInterface public void connectOnStartup(String host,int port,String account,String pass,double lat,double lon){
+        aprs.connect(host,port,account,pass,lat,lon,true);
+    }
     @JavascriptInterface public void connect(String host,int port,String call,String pass,double lat,double lon){aprs.connect(host,port,call,pass,lat,lon);}
     private android.window.OnBackInvokedCallback panelBack;
     @JavascriptInterface public void panelOpen(boolean open){

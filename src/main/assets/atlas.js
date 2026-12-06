@@ -5,7 +5,7 @@ const atlas=(()=>{
  let occupied=[],selectedCall="",labels=localStorage.mapLabels||"auto";
  const titles={search:"Search results",place:"Selected place",trip:"Directions",station:"Station details",stations:"Stations",messages:"Messages",tools:"Field tools",offline:"Offline maps"};
  function show(name){
-  panel=name;Radio.panelOpen(name!=="map");el("sheet").hidden=name==="map";el("sheet-title").textContent=titles[name]||"";
+  panel=name;el("search-bar").hidden=!["tools","search"].includes(name);Radio.panelOpen(name!=="map");el("sheet").hidden=name==="map";el("sheet-title").textContent=titles[name]||"";
   document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==name);
   document.querySelectorAll("[data-nav]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.nav===name||b.dataset.nav==="map"&&["place","trip","search","station"].includes(name))));
   el("sheet").scrollTop=0;
@@ -194,7 +194,7 @@ const atlas=(()=>{
   const submit=()=>{el("query").blur();show("search");findLocation();if(locationResults.length===1&&!locationBusy)el("place-open").click();};
   el("search-bar").onsubmit=e=>{e.preventDefault();submit();};el("find-location").onmousedown=e=>e.preventDefault();el("find-location").onclick=null;el("query").onkeydown=null;
   el("place-route").onclick=()=>plan("drive");el("drive").onclick=()=>plan("drive",trip?.place||place);el("route").onclick=()=>plan("walk",trip?.place||place);
-  el("start").onclick=()=>{if(!place)return;start={...place};if(trip)plan(trip.mode,trip.place);else{el("query").value="";el("query").focus();search();}remember();};
+  el("start").onclick=()=>{if(!place)return;start={...place};if(trip)plan(trip.mode,trip.place);else{el("query").value="";show("search");el("query").focus();search();}remember();};
   el("origin-gps").onclick=()=>{start=null;if(trip)plan(trip.mode,trip.place);};
   el("begin-trip").onclick=begin;el("mute").onclick=()=>{muted=!muted;localStorage.voiceMuted=muted;tripStatus(trip.message);};
   el("overview").onclick=()=>{el("follow").checked=false;closePanel();fit();remember();};

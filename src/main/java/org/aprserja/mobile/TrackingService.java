@@ -25,8 +25,8 @@ public final class TrackingService extends Service {
             app.aprs.position(fix);
             app.publish("gps","{\"lat\":"+fix.getLatitude()+",\"lon\":"+fix.getLongitude()+",\"time\":"+(System.currentTimeMillis()-(android.os.SystemClock.elapsedRealtimeNanos()-fix.getElapsedRealtimeNanos())/1_000_000L)+"}");
         }
-        public void onProviderDisabled(String provider) {}
-        public void onProviderEnabled(String provider) {}
+        public void onProviderDisabled(String provider) {app.publish("gpsAvailability","GPS off · enable device location");}
+        public void onProviderEnabled(String provider) {app.publish("gpsAvailability","GPS waiting for fix");}
         public void onStatusChanged(String provider,int status,android.os.Bundle extras) {}
     };
 
@@ -59,6 +59,7 @@ public final class TrackingService extends Service {
                 foreground();
                 gps.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,1,location);
                 app.publish("tracking","on");
+                app.publish("gpsAvailability",gps.isProviderEnabled(LocationManager.GPS_PROVIDER)?"GPS waiting for fix":"GPS off · enable device location");
             } catch (SecurityException | IllegalArgumentException failure) {
                 stopGps();
                 app.publish("diagnostic","GPS unavailable. Check location permissions and settings.");
@@ -88,6 +89,7 @@ public final class TrackingService extends Service {
         if(gpsActive) gps.removeUpdates(location);
         gpsActive=false;
         app.publish("tracking","off");
+        app.publish("gpsAvailability","GPS off");
     }
 
     @Override public void onDestroy() {

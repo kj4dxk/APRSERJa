@@ -10,9 +10,9 @@ Requires Android 8 or later. The renamed app uses package `org.aprserja.mobile` 
 
 ## Field map controls
 
-Open **Tools → Map and field settings** to save the current center and zoom as home, return there, or select it as your startup view. The crosshair reports the center coordinates and Maidenhead locator. Enable grid lines, enlarge station symbols, or show the GPS locator with UTC. Search accepts four-, six- and eight-character Maidenhead locators offline.
+Open **Menu → Map and field settings** to save the current center and zoom as home, return there, or select it as your startup view. The crosshair reports the center coordinates and Maidenhead locator. Enable grid lines, enlarge station symbols, or show the GPS locator with UTC. Search accepts four-, six- and eight-character Maidenhead locators offline.
 
-Tap a callsign for its symbol, last receive source, and distance and true bearing from a current GPS fix. **Tools → Local POS overlay → Show imported overlay** toggles visibility and retains the imported points.
+Tap a callsign for its symbol, last receive source, and distance and true bearing from a current GPS fix. **Menu → Local POS overlay → Show imported overlay** toggles visibility and retains the imported points.
 
 Save and switch between named online raster tile sources using either {z}/{x}/{y} or %z/%x/%y placeholders in the path or query string. Enter the provider’s attribution. HTTP is supported for operator-configured local or amateur-network servers. Offline areas use the project tile server.
 
@@ -42,7 +42,7 @@ Rig diagnostics identifies the protocol and radio channel, counts received packe
 
 ## Map, stations and navigation
 
-The opening screen keeps the search field and map in view. Use **Stations**, **QSO inbox** and **Tools** along the bottom. Close a panel with **×**, **Map** or Android Back. The map controls zoom and center on your location. The map can use online OpenStreetMap tiles, saved project raster tiles, and roads from the bundled Boston region or an imported OSM XML extract under 20 MB.
+The map opens with GPS tracking enabled. Allow precise location when Android asks. On first launch, enter your callsign, choose an SSID, and enter your APRS-IS passcode or select Receive only. Choose Use map offline to skip sign-in. Saved credentials reconnect on the next cold start. The top strip shows GPS and APRS-IS status. Search is the first control in **Menu** and disappears when the panel closes. Use **Stations**, **Chats** and **Menu** along the bottom. Close a panel with **×**, **Map** or Android Back. The map controls zoom and center on your location. The map can use online OpenStreetMap tiles, saved project raster tiles, and roads from the bundled Boston region or an imported OSM XML extract under 20 MB.
 
 Search for addresses, coordinates, Plus Codes or shared Google Maps links, choose a result, and select **Directions**. You can also tap empty map space to drop a pin. A result card can set an explicit starting point with **Use as start**. Otherwise **From** uses your current location. Choose **Drive** or **Walk** to preview a connected route. Both endpoints need coverage in the loaded road region. Address and shared-link lookups can require Internet. Coordinates and full Plus Codes work offline.
 
@@ -52,11 +52,11 @@ Search for addresses, coordinates, Plus Codes or shared Google Maps links, choos
 
 Tap a station or select one under **Stations → Station details**. Choose **Follow**, **Co-follow**, **Message**, or **Directions** to its reported position. Check the last-heard time for moving stations. A pan pauses station follow; tap the resume control to rejoin it. The **Stations** panel offers automatic, selected-only and all-callsign labels.
 
-**QSO inbox** lists conversations, unread counts and delivery state. New messages can open their conversation through Android notifications. ANSRVR group controls are in **Conversations**. During guidance, tap the trip bar to return to the route. **Tools** contains GPS, radio, APRS-IS, beaconing, imports and updates.
+**QSO inbox** lists conversations, unread counts and delivery state. New messages can open their conversation through Android notifications. ANSRVR group controls are in **Conversations**. During guidance, tap the trip bar to return to the route. **Menu** contains GPS, radio, APRS-IS, beaconing, imports and updates.
 
 ### Offline maps
 
-Under **Tools → Offline maps**, frame the area on the map, choose zoom levels, and give the area a name. Check the estimated size before downloading. **View & verify** returns to a named area and checks the original selection on disk. **Fill missing tiles** resumes partial downloads. Removing an area preserves tiles shared with other named areas. The visible-area planner and center-first download order use the shared APRS core.
+Under **Menu → Offline maps**, frame the area on the map, choose zoom levels, and give the area a name. Check the estimated size before downloading. **View & verify** returns to a named area and checks the original selection on disk. **Fill missing tiles** resumes partial downloads. Removing an area preserves tiles shared with other named areas. The visible-area planner and center-first download order use the shared APRS core.
 
 Raster imagery and routable road data are separate. Turn off **Online map tiles** to inspect saved imagery; if an online tile fails, the map also tries its saved copy. **Import routing region (.osm)** supplies roads for search and directions. Route previews identify a named area containing the route when one is available.
 
@@ -78,7 +78,7 @@ The bundled Boston map data is © [OpenStreetMap contributors](https://www.opens
 
 Open **Local POS overlay → Import .pos file** to select an APRS position file. Names, symbols, channel overlays and descriptions remain local; they are never transmitted. Select **Show location** to center on an entry, or **Clear overlay** to remove it. The imported overlay survives restarts.
 
-Open **Tools → Check for updates** to check the public GitHub release. Tap **Download**, then **Install**. APRSERJa checks the APK checksum, package, version and signing certificate before opening Android’s installer. On the first update, Android may ask you to allow installs from APRSERJa. Confirm the update to keep your settings, chats and downloaded maps.
+Open **Menu → Check for updates** to check the public GitHub release. Tap **Download**, then **Install**. APRSERJa checks the APK checksum, package, version and signing certificate before opening Android’s installer. On the first update, Android may ask you to allow installs from APRSERJa. Confirm the update to keep your settings, chats and downloaded maps.
 
 The bundled APRS symbol vectors are shared with APRSERJ64; see src/main/assets/aprs-symbols/README.md for provenance.
 
