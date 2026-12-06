@@ -391,7 +391,7 @@ function keyboardAction(id,hint,action){
   event.preventDefault();action();
  });
 }
-for(const [id,next] of [["host","port"],["port","pass"],["source-name","source-template"],["source-template","source-credit"],["tnc-host","tnc-port"],["zoom-low","zoom-high"],["zoom-high","area-name"]])
+for(const [id,next] of [["host","port"],["port","pass"],["source-name","source-template"],["source-template","source-credit"],["tnc-host","tnc-port"]])
  keyboardAction(id,"next",()=>{if(el(id).reportValidity())el(next).focus()});
 for(const [id,button] of [["call","save-call"],["pass","connect"],["message","send"],["location-service","save-location-service"],["source-credit","source-save"]])
  keyboardAction(id,id==="message"?"send":"done",()=>el(button).click());

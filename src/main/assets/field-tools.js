@@ -110,23 +110,29 @@ function downloadArgs(){
  return [center.lat,center.lon,scale*360,Math.max(1,Math.round(map.clientWidth*.76)),Math.max(1,Math.round(map.clientHeight*.76)),
    +el("zoom-low").value,+el("zoom-high").value,+el("area-preset").value];
 }
-let estimateKey="",estimateTimer=0;
+let estimateKey="",estimateTimer=0,lastEstimate="";
 function chooserVisible(){return el("workspace").dataset.screen==="offline" && el("offline-panel").open;}
 function estimateDownload(){
  if(!chooserVisible()||!center)return;
+ el("zoom-low-value").textContent=el("zoom-low").value;
+ el("zoom-high-value").textContent=el("zoom-high").value;
  const args=downloadArgs(),key=JSON.stringify(args);
  atlas.setCoverageFrame(args);
  if(key===estimateKey)return;
  estimateKey=key;clearTimeout(estimateTimer);
  el("download-start").disabled=true;
+ el("map-download-estimate").textContent=lastEstimate?lastEstimate+" · updating…":"Estimating tiles and MB…";
  el("download-estimate").textContent="Estimating coverage…";
  estimateTimer=setTimeout(()=>Radio.estimateTiles(...args,key),150);
 }
 function showEstimate([key,count,saved,bytes]){
  if(key!==estimateKey || !chooserVisible())return;
  const limited=count>2500&&!Radio.unlimitedMaps(),remaining=count-saved;
- const size=bytes>=1073741824?(bytes/1073741824).toFixed(1)+" GiB":bytes>=1048576?(bytes/1048576).toFixed(1)+" MiB":Math.ceil(bytes/1024)+" KiB";
- el("download-estimate").textContent=count<0?"Choose a valid zoom range.":count.toLocaleString()+" tiles · "+saved.toLocaleString()+" saved · "+remaining.toLocaleString()+" to download · about "+size+
+ const mb=bytes/1000000;
+ const size=bytes>0 && mb<0.01?"<0.01 MB":mb.toLocaleString(undefined,{maximumFractionDigits:mb<1?2:1})+" MB";
+ lastEstimate=count<0?"":count.toLocaleString()+" tiles · ≈ "+size;
+ el("map-download-estimate").textContent=lastEstimate||"Estimate unavailable";
+ el("download-estimate").textContent=count<0?"Estimate unavailable. Adjust the selection and try again.":saved.toLocaleString()+" saved · "+remaining.toLocaleString()+" to download"+
     (limited?" · 2,500-tile limit: reduce the area or maximum zoom.":"");
  el("download-start").textContent=remaining===0 && count>0?"Save area":"Download missing tiles";
  el("download-start").disabled=count<1||limited;
@@ -134,6 +140,7 @@ function showEstimate([key,count,saved,bytes]){
 function presetChanged(){
  const miles=+el("area-preset").value;
  if(miles){
+  initializedZoom=true;
   el("zoom-low").value=miles===5?10:0;el("zoom-high").value=miles===5?15:16;
   const frame=Math.min(map.clientWidth,map.clientHeight)*.76;
   const world=frame*Math.PI*3958.7613*Math.cos(center.lat*Math.PI/180)/miles;
@@ -185,7 +192,11 @@ function installFieldTools(){
  for(const button of document.querySelectorAll("[data-group]"))button.onclick=()=>queueMessage(button.dataset.group);
  window.addEventListener("scroll",markVisibleChat,{passive:true});document.addEventListener("visibilitychange",markVisibleChat);
  el("area-preset").onchange=presetChanged;
- el("zoom-low").oninput=el("zoom-high").oninput=estimateDownload;
+ const low=el("zoom-low"),high=el("zoom-high");
+ for(const slider of [low,high])slider.oninput=()=>{
+  if(+low.value>+high.value)slider.value=slider===low?high.value:low.value;
+  estimateDownload();
+ };
  el("offline-panel").ontoggle=()=>{
   if(el("offline-panel").open&&!initializedZoom){
    const z=Math.min(18,Math.max(0,Math.round(Math.log2(scale*360/256))));
