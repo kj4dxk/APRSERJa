@@ -17,7 +17,8 @@ const shell=(...args)=>execFileSync(adb,["-s",device,"shell",...args],{encoding:
   await cmd("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:p.x,y:p.y}]});await cmd("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await wait(150);
  }
  async function search(text){
-  await tap("#query");
+  await wait(700); // A preceding action can already have opened the destination keyboard.
+  if(!await js("document.activeElement===el('query') && innerHeight<portraitHeight-100"))await tap("#query");
   // Wait for Android to finish resizing the WebView around the soft keyboard.
   await until("document.activeElement===el('query') && innerHeight < portraitHeight-100");
   await wait(300);

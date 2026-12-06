@@ -31,6 +31,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   await until("el('radio-state').textContent.includes('receive only')");
   await click("beacon-now");await until("el('beacon-state').textContent.includes('transmit-enabled')");
   assert.equal(wire,"");
+  // Replay a shared-core Mic-E fixture through the Android modem and station map.
+  socket.write("N0BAD>APRS:!48.640815/8.627701I\r\nN0MICE>S6QU2Y:`{<alr_j/'\"60}|!#&5'R|!wi8!|3\r\n");
+  await until("stations.has('N0MICE')");
+  const micE=await read("stations.get('N0MICE')");
+  assert.ok(Math.abs(micE.lat-36.2549652014652)<1e-9 && Math.abs(micE.lon+95.54487545787545)<1e-9);
+  assert.equal(await read("stations.has('N0BAD')"),false);
   socket.write("N1TEST>APRS:!4221.39N/07103.60W>Field test\r\n");
   await until("stations.has('N1TEST')");await read("document.querySelector('[data-nav=stations]').click();el('stations').value='N1TEST';el('locate').click()");
   await click("station-nav");await until("el('to-name').textContent==='N1TEST'");await click("end-trip");
