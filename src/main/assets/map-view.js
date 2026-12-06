@@ -44,16 +44,17 @@ const mapView = (() => {
     const last=(left+map.clientWidth)/size;
     if(first>=last)continue;
     const path=z+"/"+column+"/"+y+".png";
-    const key=(offline?"offline/":"online/")+path;
+    const source=fieldMap.source();
+    const key=(offline?"offline/":"online/"+source.id+"/")+path;
     let tile=cache.get(key);
     if(!tile || (tile.retry && tile.retry<=Date.now())){
      tile={image:new Image(),retry:0};
      tile.image.onload=paintSoon;
      tile.image.onerror=()=>{
-      if(!offline&&!tile.triedSaved){tile.triedSaved=true;tile.image.src="https://maps.aprserja.invalid/offline/"+path;return;}
+      if(!offline&&source.id==="osm"&&!tile.triedSaved){tile.triedSaved=true;tile.image.src="https://maps.aprserja.invalid/offline/"+path;return;}
       tile.retry=Date.now()+30000;paintSoon();
      };
-     tile.image.src=(offline?"https://maps.aprserja.invalid/offline/":"https://tile.openstreetmap.org/")+path;
+     tile.image.src=(offline?"https://maps.aprserja.invalid/offline/":(source.id==="osm"?"https://tile.openstreetmap.org/":"https://maps.aprserja.invalid/custom/"+source.id+"/"))+path;
     }
     cache.delete(key);cache.set(key,tile);
     total++;

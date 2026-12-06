@@ -4,18 +4,18 @@ let nodes,roads,places,graph,origin,path=[],center,scale,stations=new Map(),posP
 const symbolImages=new Map();
 function drawPoint(name,p){
  const [x,y]=xy(p);if(x< -50||y< -50||x>map.clientWidth+50||y>map.clientHeight+50)return;
- const table=p.table||'/',symbol=p.symbol||'/';const code=symbol.charCodeAt(0);
- const source=`aprs-symbols/${table==='/'?'primary':'alternate'}/${code.toString(16)}.svg`;
+ const table=p.table||'/';
+ const source=fieldMap.symbol(p);
  let image=symbolImages.get(source);
  if(!image){image=new Image();symbolImages.set(source,image);image.onload=()=>draw();image.src=source;}
- if(image.complete&&image.naturalWidth)ctx.drawImage(image,x-12,y-12,24,24);
+ if(image.complete&&image.naturalWidth)ctx.drawImage(image,x-fieldMap.size()/2,y-fieldMap.size()/2,fieldMap.size(),fieldMap.size());
  else{ctx.fillStyle='#ab402a';ctx.fillRect(x-3,y-3,7,7);}
  if(/^[A-Z0-9]$/.test(table)){ctx.fillStyle='white';ctx.fillRect(x-5,y-12,10,13);ctx.fillStyle='black';ctx.fillText(table,x-4,y-2);}
- if(atlas.label(name,x,y,ctx.measureText(name).width)){ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeText(name,x+15,y+4);ctx.fillStyle='#173536';ctx.fillText(name,x+15,y+4);}
+ if(atlas.label(name,x,y,ctx.measureText(name).width)){ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeText(name,x+fieldMap.size()/2+3,y+4);ctx.fillStyle='#173536';ctx.fillText(name,x+fieldMap.size()/2+3,y+4);}
 }
 function setPositions(data,locate=false){
  posPoints=JSON.parse(data);el('pos-list').replaceChildren(...posPoints.map((p,i)=>new Option(p.name,i)));
- if(locate&&posPoints.length)center=posPoints[0];draw();
+ if(locate&&posPoints.length&&el("pos-visible").checked)center=posPoints[0];draw();
 }
 const km=(a,b)=>111.2*Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos((a.lat+b.lat)*Math.PI/360));
 let driving,streetNames,driveWays,restrictions,fix,cues=[],destination=null,deviations=0,lastReroute=0;function loadRegion(xml){
@@ -150,7 +150,7 @@ function xy(p){return mapView.screen(p);}
 function draw(){if(!roads)return;const ratio=Math.min(3,window.devicePixelRatio||1),w=Math.round(map.clientWidth*ratio),h=Math.round(map.clientHeight*ratio);
  if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,map.clientWidth,map.clientHeight);ctx.font="bold 12px sans-serif";
- const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)drawPoint(name,p);for(const p of posPoints)drawPoint(p.name,p);}
+ const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)drawPoint(name,p);if(el("pos-visible").checked)for(const p of posPoints)drawPoint(p.name,p);fieldMap.paint();}
 function callsign(id){return el(id).value.trim().toUpperCase();}
 let selectedChat=null;
 function history(){
@@ -212,13 +212,13 @@ function receive(type,data){
  }
  if(type==="mapLocation"){fix=JSON.parse(data);if(atlas.resultFix()){draw();return;}if(coRequest){coRequest=false;updateFollow();}else center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
  if(type==="mapLocationError"){coRequest=false;if(data.includes("Allow location"))clearInterval(coTimer);atlas.fixError(data);el("gps-state").textContent=data;return;}
- if(type==="gps"){fix=JSON.parse(data);if(followCall)updateFollow();else if(el("follow").checked)center=fix;atlas.update();draw();return;}
+ if(type==="gps"){fix=JSON.parse(data);if(!el("station-menu").hidden)stationDetails();if(followCall)updateFollow();else if(el("follow").checked)center=fix;atlas.update();draw();return;}
  if(type==="regionReady"){loadImportedRegion();return;}
  if(type==="stations"){
   const picker=el("stations"),previous=picker.value;
   stations=new Map(JSON.parse(data).map(point=>[point.name,point]));
   picker.replaceChildren(...Array.from(stations.keys(),name=>new Option(name)));
-  if(stations.has(previous))picker.value=previous;updateFollow();
+  if(stations.has(previous))picker.value=previous;if(!el("station-menu").hidden)stationDetails();updateFollow();
   draw();
  }
 }
@@ -317,7 +317,7 @@ el("setupQuery").onclick=()=>{el("setupReading").textContent="Mobilinkd query";R
 
 el("exportGpx").onclick=()=>Radio.exportGpx();
 el('pos-import').onclick=()=>Radio.importPositions();
-el('pos-locate').onclick=()=>{const p=posPoints[Number(el('pos-list').value)];if(p){center=p;el('pos-description').textContent=p.name+' · '+p.comment;draw();}};
+el('pos-locate').onclick=()=>{const p=posPoints[Number(el('pos-list').value)];if(p){el("pos-visible").checked=true;localStorage["pos-visible"]="on";center=p;el('pos-description').textContent=p.name+' · '+p.comment;draw();}};
 el('pos-clear').onclick=()=>{Radio.save('pos_points','[]');Radio.save('pos_status','');setPositions('[]');el('pos-description').textContent='';};
 el('updates').onclick=()=>Radio.updates();
 setPositions(Radio.read('pos_points')||'[]');
@@ -325,4 +325,4 @@ el('pos-description').textContent=Radio.read('pos_status')||'';
 
 el('version').textContent=Radio.version();
 
-atlas.install();
+fieldMap.install();atlas.install();

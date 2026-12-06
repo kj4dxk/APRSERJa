@@ -26,6 +26,17 @@ object CoordinateInput {
    text=fromUrl(text);notes.add("Location extracted from map link")
   }
   val codeText=text.replace(Regex("\\s+"),"").uppercase(Locale.ROOT)
+  if(Regex("[A-R]{2}[0-9]{2}(?:[A-X]{2}(?:[0-9]{2})?)?").matches(text.uppercase(Locale.ROOT))) {
+   val g=text.uppercase(Locale.ROOT)
+   fun axis(i:Int):Double {
+    var base=(g[i]-'A')*10.0+(g[i+2]-'0')
+    var width=1.0
+    if(g.length>=6){width/=24;base+=(g[i+4]-'A')*width}
+    if(g.length==8){width/=10;base+=(g[i+6]-'0')*width}
+    return base+width/2
+   }
+   return CoordinateResult(MapLocation(axis(1)-90,axis(0)*2-180),"Center of Maidenhead grid "+g)
+  }
   if(olc.matches(codeText)) {
    val code=OpenLocationCode(codeText)
    val full=if(code.isFull) code else {

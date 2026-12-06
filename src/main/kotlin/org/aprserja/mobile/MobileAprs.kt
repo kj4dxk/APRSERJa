@@ -244,11 +244,12 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     }
 
     private fun publishStations() {
-        val stations=(internetStations+rfStations).sortedByDescending {it.heardAtMillis}.distinctBy {it.callsign}
+        val stations=(rfStations.map { it to "RF" } + internetStations.map { it to "APRS-IS" })
+            .sortedByDescending {it.first.heardAtMillis}.distinctBy {it.first.callsign}
         val points = JSONArray()
-        for (station in stations) {
+        for ((station, source) in stations) {
             points.put(JSONObject().put("name", station.callsign)
-                .put("heard",station.heardAtMillis).put("comment",station.comment).put("lat", station.latitude).put("lon", station.longitude)
+                .put("source",source).put("heard",station.heardAtMillis).put("comment",station.comment).put("lat", station.latitude).put("lon", station.longitude)
                 .put("table",station.symbolTable.toString()).put("symbol",station.symbol.toString()))
         }
         event("stations", points.toString())

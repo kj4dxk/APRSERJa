@@ -1,4 +1,4 @@
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">pdeffenb.homeip.net</domain></domain-config>
+    <!-- Operators can select an HTTP tile server on their LAN or amateur network. -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

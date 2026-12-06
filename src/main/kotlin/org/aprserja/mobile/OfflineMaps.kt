@@ -13,6 +13,7 @@ import java.net.URL
 import kotlin.math.log2
 
 internal class OfflineMaps(context: Context, private val report: (String)->Unit) {
+    private val prefs=context.getSharedPreferences("radio",Context.MODE_PRIVATE)
     private val root=File(context.filesDir,"offline-tiles")
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private var job: Job?=null
@@ -105,7 +106,37 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
             check(tmp.renameTo(dest)){"Unable to save tile"}
         } finally {connection.disconnect();tmp.delete()}
     }
+    private fun customTile(uri:Uri):WebResourceResponse {
+        return try {
+            val parts=uri.pathSegments
+            require(parts.size==5 && parts[1].matches(Regex("[a-z0-9]+")))
+            val z=parts[2].toInt(); val x=parts[3].toInt(); val y=parts[4].removeSuffix(".png").toInt()
+            require(z in 0..18 && x in 0 until (1 shl z) && y in 0 until (1 shl z))
+            val sources=org.json.JSONArray(prefs.getString("tile_sources","[]"))
+            val source=(0 until sources.length()).map {sources.getJSONObject(it)}.first {it.getString("id")==parts[1]}
+            val address=source.getString("template").replace("{z}",z.toString()).replace("{x}",x.toString()).replace("{y}",y.toString())
+            val url=java.net.URI(address)
+            require(url.scheme in setOf("https","http") && !url.host.isNullOrBlank() && url.userInfo==null)
+            val conn=url.toURL().openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout=5000;conn.readTimeout=8000;conn.instanceFollowRedirects=false
+                conn.setRequestProperty("User-Agent","APRSERJa/"+BuildConfig.VERSION_NAME)
+                check(conn.responseCode==200)
+                val bytes=java.io.ByteArrayOutputStream()
+                conn.inputStream.use { input ->
+                    val buf=ByteArray(8192)
+                    while(true){val n=input.read(buf);if(n<0)break;require(bytes.size()+n<=2097152);bytes.write(buf,0,n)}
+                }
+                val data=bytes.toByteArray()
+                val info=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                BitmapFactory.decodeByteArray(data,0,data.size,info)
+                require(info.outWidth in 1..2048 && info.outHeight in 1..2048 && info.outMimeType in setOf("image/png","image/jpeg","image/webp"))
+                WebResourceResponse(info.outMimeType,null,data.inputStream())
+            }finally{conn.disconnect()}
+        }catch(e:Exception){WebResourceResponse("text/plain","UTF-8",404,"Tile unavailable",emptyMap(),null)}
+    }
     fun response(uri:Uri):WebResourceResponse? {
+        if(uri.host=="maps.aprserja.invalid" && uri.path.orEmpty().startsWith("/custom/"))return customTile(uri)
         if(uri.host!="maps.aprserja.invalid" || !uri.path.orEmpty().startsWith("/offline/"))return null
         val path=uri.path.orEmpty().removePrefix("/offline/")
         val file=File(root,path)

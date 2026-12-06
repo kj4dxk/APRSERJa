@@ -9,6 +9,12 @@ class CoordinateInputTest {
   assertEquals(lat,r.location.latitude,0.000001,text);assertEquals(lon,r.location.longitude,0.000001,text)
   return r
  }
+ @Test fun maidenheadCenters() {
+  point("JJ00",0.5,1.0)
+  point("JJ00aa",1.0/48,1.0/24)
+  point("aa00AA00",-90+1.0/480,-180+1.0/240)
+  assertNull(CoordinateInput.parse("SS00").location)
+ }
  @Test fun decimalAndPunctuation() {
   for(s in listOf("28.536725, -81.242932","  ( 28.536725 ; -81.242932 )  ","lat: 28.536725 lon: -81.242932","+28.536725-081.242932/","28,536725 -81,242932","28.536725 | -81.242932")) point(s,28.536725,-81.242932)
  }

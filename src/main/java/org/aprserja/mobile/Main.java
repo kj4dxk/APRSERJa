@@ -47,6 +47,11 @@ public class Main extends Activity {
     @JavascriptInterface public String visibleTiles(double lat,double lon,double world,int width,int height,int level){
         return VisibleMapTiles.INSTANCE.ordered(lat,lon,world,width,height,level);
     }
+    @JavascriptInterface public double distanceMeters(double lat,double lon,double targetLat,double targetLon){
+        return org.aprsfoundation.core.AdaptiveBeaconPolicy.Companion.distance(
+            new org.aprsfoundation.core.AprsFix(lat,lon,0L,0.0),
+            new org.aprsfoundation.core.AprsFix(targetLat,targetLon,0L,0.0));
+    }
     @JavascriptInterface public long tileCount(double lat,double lon,double world,int w,int h,int low,int high){return session.maps.count(lat,lon,world,w,h,low,high);}
     @JavascriptInterface public void downloadTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.start(lat,lon,world,w,h,low,high);}
     @JavascriptInterface public void verifyTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.verify(lat,lon,world,w,h,low,high);}

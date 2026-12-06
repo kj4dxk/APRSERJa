@@ -38,7 +38,7 @@ const atlas=(()=>{
   if(!validLocation(p))return;
   place={lat:p.lat,lon:p.lon,label:label||coordinateText(p),call,heard:p.heard||0};
   center=place;el("follow").checked=false;stopFollowing();
-  el("place-title").textContent=place.label;el("place-where").textContent=coordinateText(place)+(place.heard?" · Last heard "+since(place.heard):"");
+  el("place-title").textContent=place.label;el("place-where").textContent=coordinateText(place)+" · "+fieldMap.grid(place)+(place.heard?" · Last heard "+since(place.heard):"");
   show("place");remember();
  }
  function fit(){
@@ -113,7 +113,7 @@ const atlas=(()=>{
  function fixError(message){if(requestFix&&trip){requestFix=false;tripStatus(message+" Choose Use GPS to retry or set a start from search.");remember();}}
  function restore(){
   let s;try{s=JSON.parse(localStorage.mapSession||"null");}catch(_){return;}
-  if(!s)return;
+  if(!s){fieldMap.startHome();return;}
   if(validLocation(s.center)&&Number.isFinite(s.scale)){center=s.center;scale=s.scale;}
   start=validLocation(s.start)?s.start:null;place=validLocation(s.place)?s.place:null;resumeCamera=s.resumeCamera;
   if(s.followCall)startFollowing(s.followCall,!!s.bothStations);
@@ -123,6 +123,7 @@ const atlas=(()=>{
     const active=trip.phase!=="preview";if(build(trip.from)&&active){trip.phase="paused";progress=Math.min(path.length-2,Math.max(0,s.progress||0));tripStatus("Trip restored · resume when ready");}
    }else tripStatus(trip.message||"Choose a start");
   }
+  if(!trip&&!followCall)fieldMap.startHome();
   cameraButton();draw();
  }
  function pausedCamera(){if(followCall)resumeCamera={name:followCall,both:bothStations};stopFollowing();cameraButton();}
@@ -133,7 +134,7 @@ const atlas=(()=>{
  function label(name,x,y,width){
   const chosen=name===followCall||name===selectedCall;
   if(labels==="selected"&&!chosen)return false;
-  const rect=[x+12,y-9,x+16+width,y+9];
+  const left=x+fieldMap.size()/2;const rect=[left,y-9,left+4+width,y+9];
   if(labels==="auto"&&!chosen && occupied.some(r=>rect[0]<r[2]&&rect[2]>r[0]&&rect[1]<r[3]&&rect[3]>r[1]))return false;
   occupied.push(rect);return true;
  }

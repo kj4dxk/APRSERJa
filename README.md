@@ -8,6 +8,14 @@ Android APRS station map, two-way messaging and offline regional navigation.
 
 Requires Android 8 or later. The renamed app uses package `org.aprserja.mobile` and installs separately from the previous Android app; enter your credentials again. Existing app data is not deleted. Install the APK and open the APRS-IS connection panel. Enter your callsign and use the receive-only passcode `-1` to watch stations within 100 km of the map center. Sending over APRS-IS requires a verified login. A transmit-enabled TNC can send messages without an APRS-IS login. Numbered messages are stored locally and retried after reconnecting with the same callsign.
 
+## Field map controls
+
+Open **Tools → Map and field settings** to save the current center and zoom as home, return there, or select it as your startup view. The crosshair reports the center coordinates and Maidenhead locator. Enable grid lines, enlarge station symbols, or show the GPS locator with UTC. Search accepts four-, six- and eight-character Maidenhead locators offline.
+
+Tap a callsign for its symbol, last receive source, and distance and true bearing from a current GPS fix. **Tools → Local POS overlay → Show imported overlay** toggles visibility and retains the imported points.
+
+Save and switch between named online raster tile sources using either {z}/{x}/{y} or %z/%x/%y placeholders in the path or query string. Enter the provider’s attribution. HTTP is supported for operator-configured local or amateur-network servers. Offline areas use the project tile server.
+
 ## Radio TNC connections
 
 Enter your RF callsign above the connection panels and open **Radio TNC connection**. Choose a connection and protocol, select the device or enter its network address, then select **Connect TNC**. One APRS-IS session and one TNC session can run together. Receive-only is the default. Enable RF transmit when you want to send messages and acknowledgments. For the same callsign, pending messages prefer a transmit-enabled TNC and use verified APRS-IS when RF is unavailable. Incoming numbered messages are acknowledged on their receive transport when it permits transmission. Leave the digipeater path blank for direct operation, or enter a comma-separated path for your area.

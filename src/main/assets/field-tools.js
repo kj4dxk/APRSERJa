@@ -34,7 +34,7 @@ function stationMenu(x,y){
  const hits=[];
  for(const [name,p] of stations){
   const [sx,sy]=xy(p),dx=x-sx,dy=y-sy;
-  if(Math.hypot(dx,dy)<=23 || (dx>=10 && dx<=21+ctx.measureText(name).width && Math.abs(dy)<=14))
+  if(Math.hypot(dx,dy)<=Math.max(23,fieldMap.size()/2+4) || (dx>=10 && dx<=fieldMap.size()/2+9+ctx.measureText(name).width && Math.abs(dy)<=14))
    hits.push({name,distance:Math.hypot(dx,dy)});
  }
  if(!hits.length){atlas.pick(mapView.coordinates(x,y),"Dropped pin");return;}
@@ -44,7 +44,8 @@ function stationMenu(x,y){
 }
 function stationDetails(){
  const p=stations.get(el("target-call").value);atlas.selectCall(el("target-call").value);
- el("station-info").textContent=p?[p.lat.toFixed(5)+", "+p.lon.toFixed(5),p.heard?"Heard "+new Date(p.heard).toLocaleTimeString():"",p.comment].filter(Boolean).join(" · "):"Station no longer in range";
+ fieldMap.stationSymbol(p);
+ el("station-info").textContent=p?[p.source,fieldMap.relative(p),p.lat.toFixed(5)+", "+p.lon.toFixed(5),p.heard?"Heard "+new Date(p.heard).toLocaleTimeString():"",p.comment].filter(Boolean).join(" · "):"Station no longer in range";
 }
 function openChat(peer){
  atlas.show("messages");el("qso-panel").open=true;el("peer").value=peer;history();

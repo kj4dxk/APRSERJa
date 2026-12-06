@@ -1,5 +1,7 @@
-# APRSERJa 2026.12.06.1043
+# APRSERJa 2026.12.06.1313
 
-Android now uses the shared APRS core fixes for Mic-E position precision and altitude. The APRS-IS receiver preserves packet bytes used for position decoding. Malformed numeric position reports are rejected before they can place a station at an incorrect location on the map.
+Open Tools → Map and field settings to save the map center as home, return there, choose whether to start there, enlarge station symbols, or show a crosshair, Maidenhead grid lines and a GPS grid/UTC readout.
 
-Install the signed APK over your existing APRSERJa installation to keep your settings, messages and saved maps.
+Save and switch between named HTTP or HTTPS raster tile sources. Both {z}/{x}/{y} and %z/%x/%y templates are supported. Offline downloads continue to use the project tile server.
+
+Tap a heard station for its symbol, receive source, and distance and true bearing from a current GPS fix. Use Tools → Local POS overlay → Show imported overlay to hide or show the saved points.
