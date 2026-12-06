@@ -18,3 +18,13 @@ body:has([data-panel="messages"]:not([hidden])) #search-bar,body:has([data-panel
 #field-readout{position:absolute;left:8px;bottom:9px;max-width:calc(100% - 84px);white-space:pre-line;background:#fffef5ed;color:#102f2a;font:600 13px/1.45 system-ui;padding:4px 7px;border-radius:6px;pointer-events:none}
 #map-stage:has(#camera-mode:not([hidden])) #field-readout{bottom:62px}
 #station-emblem{position:relative;width:40px;height:40px;margin-top:8px}#station-symbol{width:100%;height:100%}#station-overlay{position:absolute;inset:0;text-align:center;font-weight:bold}
+
+#sheet:has([data-panel="messages"]:not([hidden])){max-height:78%}
+#history{max-height:28dvh;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.4rem}
+#history p{flex:none;max-width:85%;margin:0;padding:.5rem .7rem;border-radius:.85rem;background:#e9eef2;color:#172734;overflow-wrap:anywhere}
+#history .sent{align-self:flex-end;background:#d4efe6}#history .received{align-self:flex-start}
+#history small{display:block;color:#465854;font-size:.72rem;margin-top:.2rem}
+#inbox-list button{display:block;width:100%;text-align:start;margin-block:.3rem}
+label.inside{display:block;position:relative;margin-block:.6rem}
+label.inside span{position:absolute;z-index:1;top:.2rem;left:.65rem;color:#60676c;font-size:.76rem;pointer-events:none}
+label.inside input{display:block;width:100%;background:#fff;color:#172734;padding:1.3rem .6rem .35rem;min-height:3rem}

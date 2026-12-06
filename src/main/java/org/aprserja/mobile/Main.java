@@ -52,6 +52,8 @@ public class Main extends Activity {
             new org.aprsfoundation.core.AprsFix(lat,lon,0L,0.0),
             new org.aprsfoundation.core.AprsFix(targetLat,targetLon,0L,0.0));
     }
+    @JavascriptInterface public boolean unlimitedMaps(){return session.maps.unlimited();}
+    @JavascriptInterface public void earlierChat(String call,String peer){aprs.earlier(call,peer);}
     @JavascriptInterface public long tileCount(double lat,double lon,double world,int w,int h,int low,int high){return session.maps.count(lat,lon,world,w,h,low,high);}
     @JavascriptInterface public void downloadTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.start(lat,lon,world,w,h,low,high);}
     @JavascriptInterface public void verifyTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.verify(lat,lon,world,w,h,low,high);}

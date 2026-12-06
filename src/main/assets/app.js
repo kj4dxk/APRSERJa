@@ -152,16 +152,18 @@ function draw(){if(!roads)return;const ratio=Math.min(3,window.devicePixelRatio|
  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,map.clientWidth,map.clientHeight);ctx.font="bold 12px sans-serif";
  const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)drawPoint(name,p);if(el("pos-visible").checked)for(const p of posPoints)drawPoint(p.name,p);fieldMap.paint();}
 function callsign(id){return el(id).value.trim().toUpperCase();}
-let selectedChat=null;
+let selectedChat=null, pendingMessage=null;
 function history(){
  const account=callsign("call"),peer=callsign("peer");
  if(selectedChat?.account===account&&selectedChat.peer===peer)return;
  selectedChat={account,peer};
- el("history").replaceChildren();
+ el("chat-status").textContent="";shownRows=[];el("earlier-chat").hidden=true;el("history").replaceChildren();
  Radio.selectChat(account,peer);
 }
 function queueMessage(){
  history();
+ if(pendingMessage)return;
+ pendingMessage=true;el("send").disabled=true;el("chat-status").textContent="Saving message…";
  Radio.queueChat(callsign("call"),callsign("peer"),el("message").value);
 }
 function receive(type,data){
@@ -189,25 +191,32 @@ function receive(type,data){
  }
  if(type==="tncDeviceError"){const {kind,message}=JSON.parse(data);if(kind===el("tnc-kind").value)el("tnc-devices-status").textContent=message;return;}
  if(type==="status"||type==="tncStatus")el("live-summary").textContent="APRS-IS · "+data;
+ if(type==="chatError"||type==="queued"){pendingMessage=null;el("send").disabled=false;}
  if(type==="status"||type==="chatError"){el(type==="status"?"status":"chat-status").textContent=data;return;}
  if(type==="queued"){
   const entry=JSON.parse(data);
   if(callsign("call")===entry.account&&callsign("peer")===entry.peer&&el("message").value===entry.body){
    el("message").value="";
-   el("chat-status").textContent="";
+   el("chat-status").textContent="Message queued";
   }
   return;
  }
  if(type==="history"){
-  const {account,peer,rows}=JSON.parse(data);
+  const {account,peer,rows,earlier}=JSON.parse(data);
   if(account!==callsign("call")||peer!==callsign("peer"))return;
+  const list=el("history"),previous=list.scrollHeight,offset=list.scrollTop;
+  const pinned=!shownRows.length || previous-offset-list.clientHeight<12;
+  const prepended=shownRows.length && rows.length && rows[0].id<shownRows[0].id;
+  el("earlier-chat").hidden=!earlier;
   const entries=rows.map(row=>{
    const p=document.createElement("p");
    p.dataset.status=row.status;p.dataset.id=row.id;p.dataset.unread=row.unread;
-   p.textContent=row.outgoing?"You · "+row.body+" ("+row.status.toLowerCase().replace(/_/g," ")+")":peer+" · "+row.body;
+   p.className=row.outgoing?"sent":"received";
+   const meta=document.createElement("small");meta.textContent=[row.outgoing?"You":peer,new Date(row.time).toLocaleString(),row.outgoing?row.status.toLowerCase().replace(/_/g," "):""].filter(Boolean).join(" · ");
+   p.append(document.createTextNode(row.body),meta);
    return p;
   });
-  el("history").replaceChildren(...entries);shownRows=rows;requestAnimationFrame(markVisibleChat);
+  el("history").replaceChildren(...entries);shownRows=rows;list.scrollTop=prepended?offset+list.scrollHeight-previous:pinned?list.scrollHeight:offset;requestAnimationFrame(markVisibleChat);
   return;
  }
  if(type==="mapLocation"){fix=JSON.parse(data);if(atlas.resultFix()){draw();return;}if(coRequest){coRequest=false;updateFollow();}else center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
@@ -228,7 +237,7 @@ el("location-service").value=Radio.locationSearchUrl();el("save-location-service
  const error=Radio.setLocationSearchUrl(el("location-service").value);el("location-service-status").textContent=error||"Search service saved.";
 };el("importer").onclick=()=>Radio.region();mapView.install();installFieldTools();
 el("my-location").onclick=()=>{stopFollowing();coRequest=false;el("gps-state").textContent="Getting your location…";Radio.locateMap();};
-el("connect").onclick=()=>{const account=callsign("call");Radio.save("call",account);el("call").value=account;history();Radio.connect(el("host").value,+el("port").value,account,el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
+el("connect").onclick=()=>{if(!["host","port","pass"].every(id=>el(id).reportValidity())||!saveCall())return;for(const id of ["host","port","pass"])Radio.save("is-"+id,el(id).value);el("status").textContent="Connecting…";Radio.connect(el("host").value,+el("port").value,callsign("call"),el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
 el("locate").onclick=()=>{const id=el("stations").value;if(!stations.has(id))return;stopFollowing();el("follow").checked=false;center=stations.get(id);el("peer").value=id;draw();history();};
 el("send").onclick=queueMessage;el("peer").oninput=history;el("call").oninput=history;el("call").value=Radio.read("call")||localStorage.call||"";Radio.importChats(localStorage.chats||"",localStorage.outbox||"");history();window.onresize=draw;loadRegion(localStorage.region||Radio.sample());
 let openingRegion=false;
@@ -326,3 +335,41 @@ el('pos-description').textContent=Radio.read('pos_status')||'';
 el('version').textContent=Radio.version();
 
 fieldMap.install();atlas.install();
+
+function saveCall(){
+ const field=el("call"),account=callsign("call");
+ field.setCustomValidity(/^[A-Z0-9]{3,6}(-[1-9A-Z][0-9A-Z]?)?$/.test(account)&&account.length<=9?"":"Enter a callsign with an optional SSID.");
+ if(!field.reportValidity())return false;
+ const ok=Radio.save("call",account);
+ el("call-status").textContent=ok?"Saved "+account:"Could not save callsign";
+ if(ok){field.value=account;history();estimateDownload();}
+ return ok;
+}
+el("call").addEventListener("input",()=>{el("call").setCustomValidity("");el("call-status").textContent=""});
+el("save-call").onclick=()=>{if(saveCall())el("call").blur()};
+for(const id of ["host","port","pass"])el(id).value=Radio.read("is-"+id)||el(id).defaultValue;
+function keyboardAction(id,hint,action){
+ const input=el(id);input.enterKeyHint=hint;
+ input.addEventListener("keydown",event=>{
+  if(event.key!=="Enter"||event.isComposing||event.repeat)return;
+  event.preventDefault();action();
+ });
+}
+for(const [id,next] of [["host","port"],["port","pass"],["peer","message"],["source-name","source-template"],["source-template","source-credit"],["tnc-host","tnc-port"],["group-name","group-text"],["zoom-low","zoom-high"],["zoom-high","area-name"]])
+ keyboardAction(id,"next",()=>{if(el(id).reportValidity())el(next).focus()});
+for(const [id,button] of [["call","save-call"],["pass","connect"],["message","send"],["location-service","save-location-service"],["source-credit","source-save"]])
+ keyboardAction(id,id==="message"?"send":"done",()=>el(button).click());
+
+el("save-tnc-fields").onclick=()=>{
+ const fields=tncSettings.map(el);
+ if(!fields.filter(field=>field.getClientRects().length).every(field=>field.reportValidity()))return;
+ const saved=fields.every(field=>Radio.save(field.id,field.value));
+ el("tnc-save-status").textContent=saved?"Port settings saved":"Could not save all port settings";
+ if(saved)document.activeElement?.blur();
+};
+for(const id of ["tnc-port","tnc-channel","tnc-path"])
+ keyboardAction(id,"done",()=>el("save-tnc-fields").click());
+keyboardAction("area-name","done",()=>{
+ el("area-name").blur();estimateDownload();el("download-start").focus();
+});
+keyboardAction("group-text","send",()=>document.querySelector('[data-group="CQ"]').click());

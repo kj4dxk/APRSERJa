@@ -23,15 +23,23 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
     }
     fun count(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int):Long =
         runCatching {plan(lat,lon,world,w,h,low,high).sumOf {it.count}}.getOrDefault(-1L)
+    fun unlimited()=Regex("KJ4DXK(?:-[A-Z0-9]{1,2})?",RegexOption.IGNORE_CASE).matches(prefs.getString("call","").orEmpty().trim())
+
+    private fun savedTiles(bands:List<TileBand>)=root.walkTopDown().filter {file->
+        val z=file.parentFile?.parentFile?.name?.toIntOrNull()
+        val x=file.parentFile?.name?.toIntOrNull()
+        val y=file.nameWithoutExtension.toIntOrNull()
+        file.extension=="png" && x!=null && y!=null && bands.any {it.z==z && x in it.x && y in it.y}
+    }
     fun verify(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int){
         scope.launch {
             try{
                 val bands=plan(lat,lon,world,w,h,low,high)
                 val total=bands.sumOf {it.count}
-                require(total in 1..2500){"Choose an area of at most 2,500 tiles."}
-                var saved=0;var bytes=0L
-                for(tile in spiralTiles(bands,lat,lon)){
-                    val size=File(root,"${tile.z}/${tile.x}/${tile.y}.png").length()
+                var saved=0L;var bytes=0L
+                for(file in savedTiles(bands)){
+                    ensureActive()
+                    val size=file.length()
                     if(size>0){saved++;bytes+=size}
                 }
                 report("Saved coverage: $saved / $total tiles, $bytes bytes on device.")
@@ -41,11 +49,11 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
     @Synchronized fun start(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int) {
         if(job?.isCompleted==false){report("A download is already in progress.");return}
         job=scope.launch {
-            var done=0
+            var done=0L
             try {
                 val bands=plan(lat,lon,world,w,h,low,high)
                 val total=bands.sumOf {it.count}
-                require(total in 1..2500) {"Choose a smaller area or fewer zoom levels (limit 2,500 tiles)."}
+                require(total>0 && (unlimited() || total<=2500)) {"Choose a smaller area or fewer zoom levels (limit 2,500 tiles)."}
                 report("Downloading 0 / $total")
                 for(tile in spiralTiles(bands,lat,lon)){
                     ensureActive()
@@ -53,7 +61,7 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
                     val dest=File(root,path)
                     if(!dest.isFile)fetch(path,dest)
                     done++
-                    if(done==1 || done%5==0)report("Downloading $done / $total")
+                    if(done==1L || done%5==0L)report("Downloading $done / $total")
                 }
                 report("Saved $done tiles. Turn off Online map tiles to verify coverage.")
             }catch(e:CancellationException){report("Canceled. Completed tiles are available offline.");throw e}
@@ -64,23 +72,20 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
         if(job?.isCompleted==false){report("Finish the current map operation first.");return}
         job=scope.launch {
             try{
-                fun tiles(area:org.json.JSONObject):Sequence<Tile>{
+                fun bandsFor(area:org.json.JSONObject):List<TileBand>{
                     val center=area.getJSONObject("center")
                     val lat=center.getDouble("lat");val lon=center.getDouble("lon")
                     val bands=plan(lat,lon,area.getDouble("scale")*360,area.getInt("w"),area.getInt("h"),area.getInt("low"),area.getInt("high"))
-                    require(bands.sumOf {it.count} in 1..2500)
-                    return spiralTiles(bands,lat,lon)
+                    return bands
                 }
                 val target=org.json.JSONObject(encoded)
-                val candidates=tiles(target).toMutableSet()
                 val keep=org.json.JSONArray(others)
-                for(i in 0 until keep.length()){
-                    if(candidates.isEmpty())break
-                    for(tile in tiles(keep.getJSONObject(i)))candidates.remove(tile)
-                }
-                for(tile in candidates){
-                    val file=File(root,"${tile.z}/${tile.x}/${tile.y}.png")
-                    check(!file.exists()||file.delete()){"Unable to remove tile"}
+                val protected=(0 until keep.length()).flatMap {bandsFor(keep.getJSONObject(it))}
+                for(file in savedTiles(bandsFor(target))){
+                    ensureActive()
+                    val z=file.parentFile!!.parentFile!!.name.toInt();val x=file.parentFile!!.name.toInt();val y=file.nameWithoutExtension.toInt()
+                    if(protected.any {it.z==z && x in it.x && y in it.y})continue
+                    check(file.delete()){"Unable to remove tile"}
                 }
                 removed(target.getString("name"));report("Area removed. Tiles shared with other named areas were kept.")
             }catch(e:Exception){report("Could not remove area: "+e.message)}

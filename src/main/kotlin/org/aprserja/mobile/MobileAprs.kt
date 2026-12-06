@@ -34,13 +34,14 @@ import org.json.JSONObject
 
 /** Application-scoped adapter from the bundled WebView to the shared APRS and chat engine. */
 class MobileAprs(context: Context, private val event: (String, String) -> Unit) {
-    private data class Conversation(val account: String, val peer: String)
+    private data class Conversation(val account: String, val peer: String, val limit:Int=50)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val preferences = context.getSharedPreferences("radio", Context.MODE_PRIVATE)
     private val store = MobileChatStore(context.applicationContext)
     private val migration = CompletableDeferred<Unit>()
     private val conversation = MutableStateFlow(Conversation("", ""))
+    private var internetAccount=""
     private var client: AprsIsClient? = null
     private var internetChat: ChatSession? = null
     private var radioChat: ChatSession? = null
@@ -74,12 +75,13 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                         event("incomingQso",JSONObject().put("account",selected.account).put("peer",newest.peer).toString())
                     }
                     val rows = JSONArray()
-                    for (row in all.filter {it.peer==selected.peer}.takeLast(35)) {
+                    val thread=all.filter {it.peer==selected.peer}
+                    for (row in thread.takeLast(selected.limit)) {
                         rows.put(JSONObject().put("body", row.body).put("outgoing", row.outgoing)
-                            .put("status", row.status).put("id",row.id).put("unread",row.unread))
+                            .put("status", row.status).put("time",row.time).put("id",row.id).put("unread",row.unread))
                     }
                     event("history", JSONObject().put("account", selected.account).put("peer", selected.peer)
-                        .put("rows", rows).toString())
+                        .put("earlier", thread.size>rows.length()).put("rows", rows).toString())
                 }
             }
         }
@@ -99,10 +101,16 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     }
 
     fun displayed(account:String,peer:String,ids:String) {
-        val selected=Conversation(account,peer)
+        val selected=conversation.value
+        if(selected.account!=account || selected.peer!=peer)return
         scope.launch {if(conversation.value==selected)saved("Unable to mark messages read"){
-            store.markDisplayed(account,peer,ids.split(',').take(35).mapNotNull {it.toLongOrNull()})
+            store.markDisplayed(account,peer,ids.split(',').mapNotNull {it.toLongOrNull()})
         }}
+    }
+
+    fun earlier(account:String,peer:String){
+        val selected=conversation.value
+        if(selected.account==account && selected.peer==peer)conversation.value=selected.copy(limit=selected.limit+50)
     }
 
     fun select(account: String, peer: String) {
@@ -138,6 +146,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             if (request != internetRequest) return@launch
             stopInternet()
             val next = AprsIsClient()
+            internetAccount=call
             client = next
             val internetRepository=object : ChatRepository by store {
                 override suspend fun pending(account: String): List<PendingChat> =
@@ -300,27 +309,30 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             val now=System.currentTimeMillis()
             val p=latestFix
             val link=tnc
+            val account=preferences.getString("call","").orEmpty()
+            val internet=client?.takeIf { it.state.value==AprsConnectionState.VERIFIED && account==internetAccount }
             when {
-                link==null || !link.canSend()->event("beaconResult","Connect a transmit-enabled RF port.")
+                internet==null && (link?.canSend()!=true || radioAccount!=account)->event("beaconResult","Sign in to APRS-IS with a verified passcode or connect a transmit-enabled RF port.")
                 p==null || now-p.fix.timeMillis !in 0..30000->event("beaconResult","Start GPS and wait for a fresh, accurate fix.")
                 sending?.isActive==true->event("beaconResult","A beacon write is already in progress.")
                 else->{
                     val decision=policy.evaluate(p,now,true,forced=true)
-                    if(decision!=null)sendBeacon(link,p,now,decision.reason)
+                    if(decision!=null)sendBeacon(link,p,now,decision.reason,internet,account)
                     else event("beaconResult","Wait two seconds between beacon writes.")
                 }
             }
         }
     }
 
-    private fun sendBeacon(link:TncLink,p:BeaconPosition,now:Long,reason:String){
+    private fun sendBeacon(link:TncLink?,p:BeaconPosition,now:Long,reason:String,internet:AprsIsClient?=null,account:String=""){
         val activePolicy = policy
         sending = scope.launch {
             try {
-                link.beacon(p)
+                if(internet!=null)internet.sendBroadcast(account,AprsProtocol.beacon(account,p.fix))
+                else requireNotNull(link).beacon(p)
                 activePolicy.sent(p, now)
-                event("beaconResult","RF host write succeeded · "+reason+" · "+java.text.DateFormat.getTimeInstance().format(java.util.Date(now)))
-                event("diagnostic",link.diagnostics())
+                event("beaconResult",(if(internet!=null)"APRS-IS" else "RF")+" host write succeeded · "+reason+" · "+java.text.DateFormat.getTimeInstance().format(java.util.Date(now)))
+                if(internet==null && link!=null)event("diagnostic",link.diagnostics())
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { event("beaconResult", "Beacon write failed: " + e.message) }
         }
