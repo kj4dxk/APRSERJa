@@ -50,6 +50,7 @@ public class Main extends Activity {
     @JavascriptInterface public long tileCount(double lat,double lon,double world,int w,int h,int low,int high){return session.maps.count(lat,lon,world,w,h,low,high);}
     @JavascriptInterface public void downloadTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.start(lat,lon,world,w,h,low,high);}
     @JavascriptInterface public void verifyTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.verify(lat,lon,world,w,h,low,high);}
+    @JavascriptInterface public void removeArea(String area,String others){session.maps.remove(area,others,name->{session.publish("areaRemoved",name);return kotlin.Unit.INSTANCE;});}
     @JavascriptInterface public void cancelTiles(){session.maps.cancel();}
     @JavascriptInterface public void beaconNow(){aprs.beaconNow();}
     @JavascriptInterface public void displayed(String account,String peer,String ids){aprs.displayed(account,peer,ids);}
@@ -93,7 +94,7 @@ public class Main extends Activity {
     private void finishMapLocation(android.location.Location location,String error){
         cancelMapLocation();
         if(location==null)event("mapLocationError",error);
-        else event("mapLocation","{\"lat\":"+location.getLatitude()+",\"lon\":"+location.getLongitude()+"}");
+        else event("mapLocation","{\"lat\":"+location.getLatitude()+",\"lon\":"+location.getLongitude()+",\"time\":"+(System.currentTimeMillis()-(android.os.SystemClock.elapsedRealtimeNanos()-location.getElapsedRealtimeNanos())/1_000_000L)+"}");
     }
     private void requestMapLocation(){
         cancelMapLocation();
@@ -110,7 +111,7 @@ public class Main extends Activity {
             try{
                 if(!manager.isProviderEnabled(provider))continue;
                 android.location.Location cached=manager.getLastKnownLocation(provider);
-                if(cached!=null && android.os.SystemClock.elapsedRealtimeNanos()-cached.getElapsedRealtimeNanos()<30_000_000_000L){
+                if(cached!=null && android.os.SystemClock.elapsedRealtimeNanos()-cached.getElapsedRealtimeNanos()<5_000_000_000L){
                     finishMapLocation(cached,null);return;
                 }
                 manager.requestSingleUpdate(provider,mapListener,getMainLooper());waiting=true;
@@ -200,8 +201,17 @@ public class Main extends Activity {
     public void onCreate(Bundle state){
         super.onCreate(state);session=(RadioApplication)getApplication();tts=new android.speech.tts.TextToSpeech(this,status->{if(status==0){for(android.speech.tts.Voice voice:tts.getVoices()==null?java.util.Collections.<android.speech.tts.Voice>emptySet():tts.getVoices()){if(!voice.isNetworkConnectionRequired()&&voice.getLocale().getLanguage().equals("en")){voiceReady=tts.setVoice(voice)==0;break;}}}});
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0); view=new WebView(this);
-        view.setPadding(0,0,0,0);
-        view.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+        frame.setBackgroundColor(android.graphics.Color.rgb(18,58,52));
+        frame.addView(view);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            frame.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets safe=insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+                return insets;
+            });
+        }
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setDomStorageEnabled(true);
         view.getSettings().setUserAgentString(view.getSettings().getUserAgentString()+" APRSERJa/"+BuildConfig.VERSION_NAME+" (github.com/kj4dxk/APRSERJa)");
@@ -223,7 +233,7 @@ public class Main extends Activity {
         });
         aprs=session.aprs;
         view.addJavascriptInterface(this,"Radio");
-        setContentView(view);
+        setContentView(frame);
         view.loadUrl("file:///android_asset/index.html");
     }
     private static final String REGION_URL="https://maps.aprserja.invalid/region.osm";
@@ -325,5 +335,22 @@ public class Main extends Activity {
         TrackingService.command(this,TrackingService.RADIO_OFF);
     });}
     @JavascriptInterface public void connect(String host,int port,String call,String pass,double lat,double lon){aprs.connect(host,port,call,pass,lat,lon);}
+    private android.window.OnBackInvokedCallback panelBack;
+    @JavascriptInterface public void panelOpen(boolean open){
+        if(android.os.Build.VERSION.SDK_INT>=33)runOnUiThread(()->{
+            if(isDestroyed())return;
+            if(open && panelBack==null){
+                panelBack=()->view.evaluateJavascript("atlas.back()",null);
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,panelBack);
+            }else if(!open && panelBack!=null){
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(panelBack);panelBack=null;
+            }
+        });
+    }
+    @android.annotation.SuppressLint("GestureBackNavigation") // API 26-32 dispatch the legacy Back button here.
+    @Override public void onBackPressed(){
+        if(!pageReady||android.os.Build.VERSION.SDK_INT>=33){super.onBackPressed();return;}
+        view.evaluateJavascript("atlas.back()",handled->{if(!"true".equals(handled))super.onBackPressed();});
+    }
     protected void onDestroy(){cancelMapLocation();locationSearch.shutdownNow();session.detach(screen);tts.shutdown();super.onDestroy();}
 }

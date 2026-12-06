@@ -44,12 +44,9 @@ context.graph=context.driving;context.restrictions=new Map();context.driveWays=n
 context.streetNames=new Map([['1/2','Test Street']]);context.path=[];context.cues=[];
 vm.runInContext('const km=(a,b)=>111.2*Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos((a.lat+b.lat)*Math.PI/360));',context);
 vm.runInContext(source.slice(source.indexOf('function snap('),source.indexOf('function xy(')),context);
-vm.runInContext(source.slice(source.indexOf('function bearing('),source.indexOf('el("gps").onclick')),context);
-vm.runInContext(source.slice(source.indexOf('function driveFrom('),source.indexOf('const tncSettings=')),context);
 elements.query.value='A complete address';run('search();findLocation()');
-context.reply={...requests.at(-1),results:[{label:'Resolved address',lat:context.end.lat,lon:context.end.lon}]};
-run('receiveLocationResults(reply);driveFrom(start,selected())');
-assert.equal(run('path.length'),2);assert.match(elements.directions.textContent,/Arrive at destination/);
-run('driveFrom(start,{lat:0,lon:0})');
-assert.equal(run('path.length'),0);assert.match(elements.directions.textContent,/OSM region/);
-console.log('PASS: coordinate preview, stale-response rejection, ambiguous-result selection, invalid-input clearing and resolved-address OSM routing');
+context.reply={...current,requestId:requests.at(-1).requestId,input:elements.query.value,results:[{label:'Resolved address',lat:context.end.lat,lon:context.end.lon}]};
+run('receiveLocationResults(reply)');
+assert.equal(run('route(snap(start,driving),snap(selected(),driving),driving)[0].length'),2);
+assert.equal(run('snap({lat:0,lon:0},driving)'),null);
+console.log('PASS input parsing, stale-response rejection, ambiguous selection and resolved-address routing');

@@ -3,7 +3,7 @@ const el=id=>document.getElementById(id), map=el("map"), ctx=map.getContext("2d"
 let nodes,roads,places,graph,origin,path=[],center,scale,stations=new Map(),posPoints=[];
 const symbolImages=new Map();
 function drawPoint(name,p){
- const [x,y]=xy(p);if(x< -50||y< -50||x>map.width+50||y>map.height+50)return;
+ const [x,y]=xy(p);if(x< -50||y< -50||x>map.clientWidth+50||y>map.clientHeight+50)return;
  const table=p.table||'/',symbol=p.symbol||'/';const code=symbol.charCodeAt(0);
  const source=`aprs-symbols/${table==='/'?'primary':'alternate'}/${code.toString(16)}.svg`;
  let image=symbolImages.get(source);
@@ -11,7 +11,7 @@ function drawPoint(name,p){
  if(image.complete&&image.naturalWidth)ctx.drawImage(image,x-12,y-12,24,24);
  else{ctx.fillStyle='#ab402a';ctx.fillRect(x-3,y-3,7,7);}
  if(/^[A-Z0-9]$/.test(table)){ctx.fillStyle='white';ctx.fillRect(x-5,y-12,10,13);ctx.fillStyle='black';ctx.fillText(table,x-4,y-2);}
- ctx.fillStyle='#173536';ctx.fillText(name,x+15,y+4);
+ if(atlas.label(name,x,y,ctx.measureText(name).width)){ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeText(name,x+15,y+4);ctx.fillStyle='#173536';ctx.fillText(name,x+15,y+4);}
 }
 function setPositions(data,locate=false){
  posPoints=JSON.parse(data);el('pos-list').replaceChildren(...posPoints.map((p,i)=>new Option(p.name,i)));
@@ -147,7 +147,10 @@ function route(a,b,network=graph){
  return [[],0];
 }
 function xy(p){return mapView.screen(p);}
-function draw(){if(!roads)return;map.width=map.clientWidth;map.height=map.clientHeight;mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);if(fix){const [x,y]=xy(fix);ctx.fillStyle="#005db8";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText("GPS",x+8,y);}for(const [name,p] of stations)drawPoint(name,p);for(const p of posPoints)drawPoint(p.name,p);}
+function draw(){if(!roads)return;const ratio=Math.min(3,window.devicePixelRatio||1),w=Math.round(map.clientWidth*ratio),h=Math.round(map.clientHeight*ratio);
+ if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
+ ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,map.clientWidth,map.clientHeight);ctx.font="bold 12px sans-serif";
+ const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)drawPoint(name,p);for(const p of posPoints)drawPoint(p.name,p);}
 function callsign(id){return el(id).value.trim().toUpperCase();}
 let selectedChat=null;
 function history(){
@@ -165,13 +168,14 @@ function receive(type,data){
  if(type==="inbox"){showInbox(JSON.parse(data));return;}
  if(type==="openQso"){const [account,peer]=JSON.parse(data);if(account===callsign("call"))openChat(peer);return;}
  if(type==="beaconResult"){el("beacon-state").textContent=data;return;}
- if(type==="downloadStatus"){el("download-state").textContent=data;if(!data.startsWith("Downloading"))mapView.refreshOffline();return;}
+ if(type==="areaRemoved"){atlas.removed(data);return;}
+ if(type==="downloadStatus"){atlas.downloaded(data);el("download-state").textContent=data;if(!data.startsWith("Downloading"))mapView.refreshOffline();return;}
  if(type==="locationResults"){receiveLocationResults(JSON.parse(data));return;}
  if(type==="positions"){setPositions(data,true);return;}
  if(type==="positionsStatus"){el('pos-description').textContent=data;return;}
  if(type==="setupReading"){el("setupReading").textContent+=" · "+data;return;}
  if(type==="networkTnc"){const [name,host,port]=JSON.parse(data),b=document.createElement("button");b.textContent=name+" · "+host+" · "+port;b.onclick=()=>{el("tnc-kind").value="tcp";el("tnc-protocol").value="KISS";showTncFields();el("tnc-host").value=host;el("tnc-port").value=port;};el("found").append(b);return;}
- if(type==="tncStatus"){el("radio-state").textContent=el("tnc-status").textContent=data;return;}
+ if(type==="tncStatus"){el("status-button").textContent=data.includes("transmit enabled")?"RF · TX":data.includes("receive only")?"RF · RX":"Radio";el("radio-state").textContent=el("tnc-status").textContent=data;return;}
  if(type==="tracking"){el("tracking-state").textContent=data==="on"?"GPS tracking":"GPS off";el("gps").textContent=data==="on"?"Stop GPS":"Start GPS";return;}
  if(type==="diagnostic"){el("diagnostic").textContent=data;return;}
  if(type==="tncDevices"){
@@ -184,6 +188,7 @@ function receive(type,data){
   return;
  }
  if(type==="tncDeviceError"){const {kind,message}=JSON.parse(data);if(kind===el("tnc-kind").value)el("tnc-devices-status").textContent=message;return;}
+ if(type==="status"||type==="tncStatus")el("live-summary").textContent="APRS-IS · "+data;
  if(type==="status"||type==="chatError"){el(type==="status"?"status":"chat-status").textContent=data;return;}
  if(type==="queued"){
   const entry=JSON.parse(data);
@@ -205,9 +210,9 @@ function receive(type,data){
   el("history").replaceChildren(...entries);shownRows=rows;requestAnimationFrame(markVisibleChat);
   return;
  }
- if(type==="mapLocation"){fix=JSON.parse(data);if(coRequest){coRequest=false;updateFollow();}else center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
- if(type==="mapLocationError"){el("gps-state").textContent=data;return;}
- if(type==="gps"){fix=JSON.parse(data);if(followCall)updateFollow();else if(el("follow").checked)center=fix;checkRouteProgress();if(cues.length&&km(fix,cues[0].point)<.055)Radio.speak(cues.shift().text);draw();return;}
+ if(type==="mapLocation"){fix=JSON.parse(data);if(atlas.resultFix()){draw();return;}if(coRequest){coRequest=false;updateFollow();}else center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
+ if(type==="mapLocationError"){coRequest=false;if(data.includes("Allow location"))clearInterval(coTimer);atlas.fixError(data);el("gps-state").textContent=data;return;}
+ if(type==="gps"){fix=JSON.parse(data);if(followCall)updateFollow();else if(el("follow").checked)center=fix;atlas.update();draw();return;}
  if(type==="regionReady"){loadImportedRegion();return;}
  if(type==="stations"){
   const picker=el("stations"),previous=picker.value;
@@ -217,8 +222,6 @@ function receive(type,data){
   draw();
  }
 }
-el("start").onclick=()=>{const point=requireDestination();if(!point)return;origin=snap(point);el("directions").textContent=origin?"Choose a destination.":"No nearby walking path";};
-el("route").onclick=()=>{destination=null;cues=[];const point=requireDestination();if(!point)return;const dest=snap(point);if(!origin||!dest){el("directions").textContent="Choose endpoints near a walking path";return;}const result=route(origin,dest);path=result[0];el("directions").textContent=path.length?result[1].toFixed(2)+" km walking":"No connected walking route";draw();};
 el("query").oninput=search;el("query").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();findLocation();}};
 el("find-location").onclick=findLocation;el("places").onchange=showLocationPreview;
 el("location-service").value=Radio.locationSearchUrl();el("save-location-service").onclick=()=>{
@@ -235,7 +238,7 @@ async function loadImportedRegion(){
  try{
   const response=await fetch("https://maps.aprserja.invalid/region.osm",{cache:"no-store"});
   if(!response.ok)throw Error("Unable to open imported map");
-  loadRegion(await response.text());
+  loadRegion(await response.text());atlas.restore();
   localStorage.removeItem("region");
  }catch(error){el("directions").textContent=error.message;}
  finally{openingRegion=false;}
@@ -245,10 +248,6 @@ if(Radio.hasImportedRegion())loadImportedRegion();
 
 function bearing(a,b){return Math.atan2((b.lon-a.lon)*Math.cos(a.lat*Math.PI/180),b.lat-a.lat)*180/Math.PI;}
 el("gps").onclick=()=>el("gps").textContent==="Stop GPS"?Radio.stopTracking():Radio.track();
-el("drive").onclick=()=>{
- const end=requireDestination();if(!end)return;const start=fix||origin;if(!start){el("directions").textContent="Set a start or enable GPS, then choose a destination.";return;}
- destination=end;deviations=0;lastReroute=Date.now();driveFrom(start,end);
-};
 function distanceToSegment(point,a,b){
  const f=Math.cos(point.lat*Math.PI/180);
  const x=(a.lon-point.lon)*f,y=a.lat-point.lat;
@@ -257,25 +256,6 @@ function distanceToSegment(point,a,b){
  const t=length?Math.max(0,Math.min(1,-(x*dx+y*dy)/length)):0;
  return 111.2*Math.hypot(x+t*dx,y+t*dy);
 }
-function checkRouteProgress(){
- if(!destination||!fix||path.length<2)return;
- if(path.slice(1).some((point,index)=>distanceToSegment(fix,path[index],point)<.080)){deviations=0;return;}
- if(++deviations<3||Date.now()-lastReroute<15000)return;
- deviations=0;lastReroute=Date.now();driveFrom(fix,destination);
-}
-function driveFrom(start,end){
- const a=snap(start,driving),b=snap(end,driving);
- if(!a||!b){path=[];cues=[];el("directions").textContent="No nearby road at the start or destination. Open an OSM region covering both locations.";draw();return;}
- const [points,length]=route(a,b,driving);path=points;cues=[];draw();
- if(points.length<2){el("directions").textContent=points.length?"Already at destination":"No connected driving route in this region";return;}
- let last="";
- for(let i=0;i<points.length-1;i++){const p=points[i],q=points[i+1],name=streetNames.get(p.id+"/"+q.id);const angle=i?(bearing(p,q)-bearing(points[i-1],p)+540)%360-180:0;
- if(!i||name!==last||Math.abs(angle)>55)cues.push({point:p,text:(!i?"Start on ":angle>30?"Turn right onto ":angle< -30?"Turn left onto ":"Continue onto ")+name});last=name;}
- cues.push({point:b,text:"Arrive at destination"});el("directions").textContent=length.toFixed(2)+" km · "+cues.map(c=>c.text).join(". ");Radio.speak(cues.shift().text);
-}
-
-
-
 const tncSettings=["tnc-kind","tnc-protocol","tnc-baud","tnc-host","tnc-port","tnc-channel","tnc-path"];
 for(const id of tncSettings){
  const saved=Radio.read(id);
@@ -344,3 +324,5 @@ setPositions(Radio.read('pos_points')||'[]');
 el('pos-description').textContent=Radio.read('pos_status')||'';
 
 el('version').textContent=Radio.version();
+
+atlas.install();

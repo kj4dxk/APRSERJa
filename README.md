@@ -32,29 +32,25 @@ A dropped TNC connection retries with a delay increasing from one second to one 
 
 Rig diagnostics identifies the protocol and radio channel, counts received packets and successful writes per connection, and discovers advertised KISS services on the local network. Select a result to fill the connection fields. **Read Mobilinkd audio and PTT settings** requests TX audio gain and PTT style from compatible KISS firmware. A returned setting identifies configuration. An acknowledged RF message tests the round trip through the radio.
 
-## Maps and navigation
+## Map, stations and navigation
 
-Pinch or use **Zoom in** and **Zoom out** to change scale. Drag to browse and pause GPS follow. **My location** centers the map once without starting tracking, recording or beaconing. **Online map tiles** loads visible OpenStreetMap raster tiles, starting near the center. Switch it off to use the local roads and overlays alone. Online tile coverage does not supply routing data.
+The opening screen keeps the search field and map in view. Use **Stations**, **QSO inbox** and **Tools** along the bottom. Close a panel with **×**, **Map** or Android Back. The map controls zoom and center on your location. The map can use online OpenStreetMap tiles, saved project raster tiles, and roads from the bundled Boston region or an imported OSM XML extract under 20 MB.
 
-A small downtown Boston extract ships with the app. Import an OpenStreetMap XML extract under 20 MB to use another region. In **Location search & directions**, paste a full address, coordinates, a Google Maps link or a Plus Code, then select **Find location** (or press Enter). Choose a matching result and check its decimal coordinates before selecting **Set start**, **Drive here** or **Walk here**.
+Search for addresses, coordinates, Plus Codes or shared Google Maps links, choose a result, and select **Directions**. You can also tap empty map space to drop a pin. A result card can set an explicit starting point with **Use as start**. Otherwise **From** uses your current location. Choose **Drive** or **Walk** to preview a connected route. Both endpoints need coverage in the loaded road region. Address and shared-link lookups can require Internet. Coordinates and full Plus Codes work offline.
 
-Decimal degrees, degrees/minutes/seconds, APRS coordinates and full Plus Codes resolve offline. A bare short Plus Code uses GPS or the current map center as its nearby reference. A short code with a locality, such as `CWC8+R9 Mountain View, California`, looks up that locality instead. Full addresses and Google Maps shared links use the online search service only when you submit a search; typing continues to filter addresses in the loaded region offline. **Online place search service** lets you change the HTTPS Photon endpoint. Coordinates are passed to the existing OSM walking/driving router; routing still requires an imported region containing connected roads near both endpoints. An input change invalidates earlier results, and ambiguous results require a selection. Start GPS to follow your position and use it as the driving origin. Driving directions use a locally installed English Android text-to-speech voice. GPS recording continues with the screen off. Keep the map open for voice guidance.
+**Start guidance** starts GPS tracking if needed, using the existing recording and beacon preferences. The next maneuver and remaining distance stay on the map. Use the trip bar for **Overview**, **Mute**, or **End route**. Driving respects supported access, one-way streets, and node-based turn restrictions. Guidance can recalculate after repeated off-route fixes. Traffic, lanes, and conditional and via-way restrictions are outside this router. Keep the app open for voice guidance. Rotation preserves the live trip; after a process restart use **Resume guidance**.
 
-Driving uses shortest distance, road access tags and directed road segments. Driving honors ordinary node-based turn restrictions and recalculates the route after sustained GPS deviation. Restrictions that pass through another way, conditional access, lane guidance, and live traffic remain outside this preview. Check road signs and local rules.
+### APRS stations and conversations
 
-### Station actions and conversations
+Tap a station or select one under **Stations → Station details**. Choose **Follow**, **Co-follow**, **Message**, or **Directions** to its reported position. Check the last-heard time for moving stations. A pan pauses station follow; tap the resume control to rejoin it. The **Stations** panel offers automatic, selected-only and all-callsign labels.
 
-Tap a station symbol or its callsign. When labels overlap, choose the callsign in the menu. **Follow** keeps that station centered and draws its new positions as a trail. **Co-follow with me** keeps both positions in view, adjusting zoom as either station moves. It can request Android location without starting beaconing. Drag the map or choose **Stop following** to browse again. **Message** opens the selected callsign’s conversation.
+**QSO inbox** lists conversations, unread counts and delivery state. New messages can open their conversation through Android notifications. ANSRVR group controls are in **Conversations**. During guidance, tap the trip bar to return to the route. **Tools** contains GPS, radio, APRS-IS, beaconing, imports and updates.
 
-**QSO inbox** lists conversations for your callsign, newest first, with unread counts, previews and delivery state. Open a conversation to read or reply. Under **Conversations**, enable Android message notifications or use the ANSRVR controls to join, leave or send to a group.
+### Offline maps
 
-The map shows GPS tracking, RF connection and transmit permission, and the latest beacon result. **Beacon now** uses a fresh, accurate tracking fix and the connected transmit-enabled TNC. Start GPS first. A successful host write means the app wrote to the TNC. A numbered message acknowledgment is separate evidence of a round trip.
+Under **Tools → Offline maps**, frame the area on the map, choose zoom levels, and give the area a name. Check the estimated size before downloading. **View & verify** returns to a named area and checks the original selection on disk. **Fill missing tiles** resumes partial downloads. Removing an area preserves tiles shared with other named areas. The visible-area planner and center-first download order use the shared APRS core.
 
-### Download a map for offline use
-
-Frame the area by panning and zooming, open **Download offline map**, and choose the lowest and highest zoom levels. Review the tile count and approximate size, then tap **Download this area**. Android requests tiles center-first from the project raster server and saves them in app storage. Each selection supports up to 2,500 tiles. Canceling keeps completed tiles. Downloading the same selection again skips saved tiles.
-
-Use **Check saved coverage** for an exact saved count and byte total for the current area and zoom range. Turn off **Online map tiles** to check the saved map at the intended zoom before departure. The saved imagery and the regional .osm road data for offline directions are separate downloads.
+Raster imagery and routable road data are separate. Turn off **Online map tiles** to inspect saved imagery; if an online tile fails, the map also tries its saved copy. **Import routing region (.osm)** supplies roads for search and directions. Route previews identify a named area containing the route when one is available.
 
 ## Build and test
 
@@ -74,7 +70,7 @@ The bundled Boston map data is © [OpenStreetMap contributors](https://www.opens
 
 Open **Local POS overlay → Import .pos file** to select an APRS position file. Names, symbols, channel overlays and descriptions remain local; they are never transmitted. Select **Show location** to center on an entry, or **Clear overlay** to remove it. The imported overlay survives restarts.
 
-**Update from GitHub** opens the latest release page in your browser. Download APRSERJa.apk and install it over your existing copy, then check the version shown at the top. Keep the existing installation and data when updating. The public APK must retain the original release signing certificate.
+**Update from GitHub** opens the latest release page in your browser. Download APRSERJa.apk and install it over your existing copy, then check the version in Tools. Keep the existing installation and data when updating. The public APK must retain the original release signing certificate.
 
 The bundled APRS symbol vectors are shared with APRSERJ64; see src/main/assets/aprs-symbols/README.md for provenance.
 

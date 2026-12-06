@@ -59,6 +59,32 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
              catch(e:Exception){report("Stopped after $done tiles: "+e.message+". Download again to resume.")}
         }
     }
+    @Synchronized fun remove(encoded:String,others:String,removed:(String)->Unit){
+        if(job?.isCompleted==false){report("Finish the current map operation first.");return}
+        job=scope.launch {
+            try{
+                fun tiles(area:org.json.JSONObject):Sequence<Tile>{
+                    val center=area.getJSONObject("center")
+                    val lat=center.getDouble("lat");val lon=center.getDouble("lon")
+                    val bands=plan(lat,lon,area.getDouble("scale")*360,area.getInt("w"),area.getInt("h"),area.getInt("low"),area.getInt("high"))
+                    require(bands.sumOf {it.count} in 1..2500)
+                    return spiralTiles(bands,lat,lon)
+                }
+                val target=org.json.JSONObject(encoded)
+                val candidates=tiles(target).toMutableSet()
+                val keep=org.json.JSONArray(others)
+                for(i in 0 until keep.length()){
+                    if(candidates.isEmpty())break
+                    for(tile in tiles(keep.getJSONObject(i)))candidates.remove(tile)
+                }
+                for(tile in candidates){
+                    val file=File(root,"${tile.z}/${tile.x}/${tile.y}.png")
+                    check(!file.exists()||file.delete()){"Unable to remove tile"}
+                }
+                removed(target.getString("name"));report("Area removed. Tiles shared with other named areas were kept.")
+            }catch(e:Exception){report("Could not remove area: "+e.message)}
+        }
+    }
     @Synchronized fun cancel(){job?.cancel()}
     private fun fetch(path:String,dest:File){
         dest.parentFile!!.mkdirs()

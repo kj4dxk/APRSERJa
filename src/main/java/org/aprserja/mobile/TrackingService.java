@@ -23,7 +23,7 @@ public final class TrackingService extends Service {
     private final LocationListener location=new LocationListener() {
         public void onLocationChanged(android.location.Location fix) {
             app.aprs.position(fix);
-            app.publish("gps","{\"lat\":"+fix.getLatitude()+",\"lon\":"+fix.getLongitude()+"}");
+            app.publish("gps","{\"lat\":"+fix.getLatitude()+",\"lon\":"+fix.getLongitude()+",\"time\":"+(System.currentTimeMillis()-(android.os.SystemClock.elapsedRealtimeNanos()-fix.getElapsedRealtimeNanos())/1_000_000L)+"}");
         }
         public void onProviderDisabled(String provider) {}
         public void onProviderEnabled(String provider) {}

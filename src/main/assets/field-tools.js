@@ -4,7 +4,7 @@ let initializedZoom=false;
 let shownRows=[],trailCall="",trail=[],trailLast=0;
 function stopFollowing(){
  followCall="";bothStations=false;clearInterval(coTimer);el("follow-state").textContent="";
- el("unfollow").hidden=true;
+ el("unfollow").hidden=true;atlas.cameraButton();
 }
 function updateFollow(){
  const station=stations.get(followCall);
@@ -20,10 +20,10 @@ function updateFollow(){
 function startFollowing(name,both){
  stopFollowing();followCall=name;bothStations=both;el("follow").checked=false;el("unfollow").hidden=false;
  if(both){
-  const refresh=()=>{if(!document.hidden && el("gps").textContent!=="Stop GPS"){coRequest=true;Radio.locateMap();}};
-  refresh();coTimer=setInterval(refresh,30000);
+  const refresh=()=>{if(!coRequest && !document.hidden && el("gps").textContent!=="Stop GPS"){coRequest=true;Radio.locateMap();}};
+  refresh();coTimer=setInterval(refresh,8000);
  }
- updateFollow();draw();
+ updateFollow();atlas.show("map");atlas.cameraButton();atlas.remember();draw();
 }
 function paintTrail(line){
  if(!followCall||trailCall!==followCall||trail.length<2)return;
@@ -37,17 +37,17 @@ function stationMenu(x,y){
   if(Math.hypot(dx,dy)<=23 || (dx>=10 && dx<=21+ctx.measureText(name).width && Math.abs(dy)<=14))
    hits.push({name,distance:Math.hypot(dx,dy)});
  }
- if(!hits.length){el("station-menu").hidden=true;return;}
+ if(!hits.length){atlas.pick(mapView.coordinates(x,y),"Dropped pin");return;}
  hits.sort((a,b)=>a.distance-b.distance);
  el("target-call").replaceChildren(...hits.map(hit=>new Option(hit.name,hit.name)));
- el("station-menu").hidden=false;stationDetails();
+ atlas.show("station");stationDetails();
 }
 function stationDetails(){
- const p=stations.get(el("target-call").value);
+ const p=stations.get(el("target-call").value);atlas.selectCall(el("target-call").value);
  el("station-info").textContent=p?[p.lat.toFixed(5)+", "+p.lon.toFixed(5),p.heard?"Heard "+new Date(p.heard).toLocaleTimeString():"",p.comment].filter(Boolean).join(" · "):"Station no longer in range";
 }
 function openChat(peer){
- el("qso-panel").open=true;el("peer").value=peer;history();
+ atlas.show("messages");el("qso-panel").open=true;el("peer").value=peer;history();
  el("message").focus();el("qso-panel").scrollIntoView({block:"start"});markVisibleChat();
 }
 function markVisibleChat(){
@@ -67,7 +67,7 @@ function showInbox(data){
  });
  el("inbox-list").replaceChildren(...(buttons.length?buttons:["No conversations for this callsign."]));
 }
-function downloadArgs(){return [center.lat,center.lon,scale*360,map.width,map.height,+el("zoom-low").value,+el("zoom-high").value];}
+function downloadArgs(){return [center.lat,center.lon,scale*360,map.clientWidth,map.clientHeight,+el("zoom-low").value,+el("zoom-high").value];}
 function estimateDownload(){
  if(!el("offline-panel").open||!center)return;
  const count=Radio.tileCount(...downloadArgs());
@@ -79,7 +79,7 @@ function installFieldTools(){
  el("target-call").onchange=stationDetails;
  for(const [id,both] of [["station-follow",false],["station-both",true]])el(id).onclick=()=>{startFollowing(el("target-call").value,both);el("station-menu").hidden=true;};
  el("station-chat").onclick=()=>{el("station-menu").hidden=true;openChat(el("target-call").value);};
- el("station-close").onclick=()=>el("station-menu").hidden=true;
+ el("station-close").onclick=()=>atlas.show("map");
  el("unfollow").onclick=()=>{stopFollowing();draw();};
  el("follow").onchange=()=>{if(el("follow").checked){stopFollowing();if(fix){center=fix;draw();}}};
  el("beacon-now").onclick=()=>Radio.beaconNow();

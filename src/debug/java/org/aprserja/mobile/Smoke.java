@@ -273,7 +273,7 @@ public class Smoke extends Instrumentation {
                 for(int i=0;i<60;i++){if(js("stations.size>0").equals("true"))break;Thread.sleep(1000);}
                 await("stations.size>0");report.putString("stations",js("Array.from(stations.keys()).slice(0,4)"));
             }else if(phase.equals("navigation")){
-                report.putString("route",js("(()=>{const a=[...driving.keys()].find(n=>driving.get(n).length);origin=a;places=[{label:'end',p:driving.get(a)[0]}];search();el('drive').click();return el('directions').textContent})()"));
+                report.putString("route",js("(()=>{const a=[...driving.keys()].find(n=>driving.get(n).length);atlas.pick(a,'Start');el('start').click();atlas.pick(driving.get(a)[0],'End');el('place-route').click();return el('directions').textContent})()"));
                 await("path.length>=2");js("Radio.track()");await("!!fix");report.putString("GPS",js("fix"));
             }
             report.putString("result","PASS "+phase);
