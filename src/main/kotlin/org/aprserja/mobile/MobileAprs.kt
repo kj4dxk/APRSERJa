@@ -28,19 +28,47 @@ import org.aprsfoundation.core.AprsStationStore
 import org.aprsfoundation.core.AprsTnc
 import org.aprsfoundation.core.RadioPacket
 import org.aprsfoundation.core.ChatSession
+import org.aprsfoundation.core.ChatRow
+import org.aprsfoundation.core.AprsServices
 import org.aprsfoundation.core.ImportedChat
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Application-scoped adapter from the bundled WebView to the shared APRS and chat engine. */
 class MobileAprs(context: Context, private val event: (String, String) -> Unit) {
-    private data class Conversation(val account: String, val peer: String, val limit:Int=50)
+    private data class ThreadAddress(val peer:String, val group:String="")
+    private data class Conversation(val account:String, val address:ThreadAddress, val limit:Int=50)
+    private val internetOnlyPeers=setOf("ANSRVR")
+    private val groupName=Regex("[A-Z0-9_-]{1,20}")
+
+    private fun threadAddress(row:ChatRow):ThreadAddress {
+        val name=when {
+            !row.outgoing && row.body.startsWith("N:") -> row.body.substringAfter("N:").substringBefore(' ')
+            row.outgoing && row.peer=="ANSRVR" -> {
+                val parts=row.body.split(' ',limit=3)
+                if(parts.firstOrNull() in setOf("CQ","J","U","K","D","?")) parts.getOrNull(1) else null
+            }
+            else -> null
+        }?.uppercase()?.takeIf(groupName::matches)
+        return if(name==null) ThreadAddress(row.peer) else ThreadAddress("ANSRVR",name)
+    }
+
+    private fun messageText(row:ChatRow, address:ThreadAddress):String {
+        if(address.group.isEmpty())return row.body
+        return when {
+            !row.outgoing -> row.body.substringAfter(' ',row.body)
+            row.body.startsWith("CQ ") -> row.body.split(' ',limit=3).getOrElse(2){row.body}
+            row.body.startsWith("J ") -> "Quiet join requested"
+            row.body.startsWith("U ") -> "Leave requested"
+            else -> row.body
+        }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val preferences = context.getSharedPreferences("radio", Context.MODE_PRIVATE)
     private val store = MobileChatStore(context.applicationContext)
     private val migration = CompletableDeferred<Unit>()
-    private val conversation = MutableStateFlow(Conversation("", ""))
+    private val conversation = MutableStateFlow(Conversation("", ThreadAddress("")))
     private var internetAccount=""
     private var client: AprsIsClient? = null
     private var internetChat: ChatSession? = null
@@ -56,31 +84,47 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     private var internetRequest = 0L
     private var radioRequest = 0L
 
+    private var tncName=""
+    private val callsignListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
+        if(key=="call")scope.launch {
+            val link=tnc ?: return@launch
+            link.status(tncName)?.let {event("tncStatus",it)}
+            if(link.canSend())clearBeaconConnectionWarning(radioAccount)
+        }
+    }
+
     init {
+        preferences.registerOnSharedPreferenceChangeListener(callsignListener)
         scope.launch {
             combine(store.revision, conversation) { _, selected -> selected }.collectLatest { selected ->
                 saved("Unable to read chat history") {
                     migration.await()
                     val all = store.rows(selected.account)
                     val inbox = JSONArray()
-                    for ((peer,messages) in all.groupBy {it.peer}.entries.sortedByDescending {it.value.last().time}) {
+                    val threads=all.groupBy(::threadAddress)
+                    for ((address,messages) in threads.entries.sortedByDescending {it.value.last().time}) {
                         val last=messages.last()
-                        inbox.put(JSONObject().put("peer",peer).put("body",last.body).put("status",last.status)
+                        inbox.put(JSONObject().put("peer",address.peer).put("group",address.group)
+                            .put("body",messageText(last,address)).put("status",last.status)
                             .put("unread",messages.count {it.unread}).put("time",last.time))
                     }
                     event("inbox",JSONObject().put("account",selected.account).put("items",inbox).toString())
-                    val newest=all.lastOrNull {it.unread}
-                    if(newest!=null && newest.id>preferences.getLong("notified-"+selected.account,0)){
-                        preferences.edit().putLong("notified-"+selected.account,newest.id).apply()
-                        event("incomingQso",JSONObject().put("account",selected.account).put("peer",newest.peer).toString())
+                    val notifiedKey="notified-"+selected.account
+                    val lastId=preferences.getLong(notifiedKey,0)
+                    val unseen=all.filter {it.unread && it.id>lastId}
+                    for((address,batch) in unseen.groupBy(::threadAddress)){
+                        val latest=batch.maxBy {it.id}
+                        event("incomingQso",JSONObject().put("account",selected.account).put("peer",address.peer)
+                            .put("group",address.group).put("body",messageText(latest,address)).toString())
                     }
+                    unseen.maxOfOrNull {it.id}?.let {preferences.edit().putLong(notifiedKey,it).apply()}
                     val rows = JSONArray()
-                    val thread=all.filter {it.peer==selected.peer}
+                    val thread=threads[selected.address].orEmpty()
                     for (row in thread.takeLast(selected.limit)) {
-                        rows.put(JSONObject().put("body", row.body).put("outgoing", row.outgoing)
+                        rows.put(JSONObject().put("body", messageText(row,selected.address)).put("sender",row.peer).put("outgoing", row.outgoing)
                             .put("status", row.status).put("time",row.time).put("id",row.id).put("unread",row.unread))
                     }
-                    event("history", JSONObject().put("account", selected.account).put("peer", selected.peer)
+                    event("history", JSONObject().put("account", selected.account).put("peer", selected.address.peer).put("group",selected.address.group)
                         .put("earlier", thread.size>rows.length()).put("rows", rows).toString())
                 }
             }
@@ -100,34 +144,50 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         }
     }
 
-    fun displayed(account:String,peer:String,ids:String) {
+    fun displayed(account:String,peer:String,group:String,ids:String) {
         val selected=conversation.value
-        if(selected.account!=account || selected.peer!=peer)return
+        if(selected.account!=account || selected.address!=ThreadAddress(peer,group))return
+        val visible=ids.split(',').mapNotNull {it.toLongOrNull()}.toSet()
         scope.launch {if(conversation.value==selected)saved("Unable to mark messages read"){
-            store.markDisplayed(account,peer,ids.split(',').mapNotNull {it.toLongOrNull()})
+            val rows=store.rows(account,peer.takeIf {group.isEmpty()})
+            if(conversation.value==selected) {
+                rows.filter {it.unread && it.id in visible && threadAddress(it)==selected.address}
+                    .groupBy {it.peer}.forEach {(sender,seen)->store.markDisplayed(account,sender,seen.map {it.id})}
+            }
         }}
     }
 
-    fun earlier(account:String,peer:String){
+    fun earlier(account:String,peer:String,group:String){
         val selected=conversation.value
-        if(selected.account==account && selected.peer==peer)conversation.value=selected.copy(limit=selected.limit+50)
+        if(selected.account==account && selected.address==ThreadAddress(peer,group))
+            conversation.value=selected.copy(limit=selected.limit+50)
     }
 
-    fun select(account: String, peer: String) {
-        conversation.value = Conversation(account, peer)
+    fun select(account:String,peer:String,group:String) {
+        conversation.value=Conversation(account,ThreadAddress(peer,group))
     }
 
-    fun enqueue(account: String, peer: String, text: String) {
+    fun enqueue(account:String,peer:String,text:String,group:String,action:String,request:String) {
+        fun rejected(message:String) = event("chatSendError",JSONObject().put("request",request).put("message",message).toString())
         scope.launch {
-            if (!AprsProtocol.validCallsign(account) || !AprsProtocol.validCallsign(peer) || account == peer ||
-                !AprsMessages.validLongText(text)) {
-                event("chatError", "Enter valid callsigns and a message of up to 300 APRS characters.")
+            val command=if(group.isEmpty())null else runCatching {
+                require(peer=="ANSRVR" && groupName.matches(group) && action in setOf("CQ","J","U"))
+                require(action!="CQ" || text.isNotBlank())
+                AprsServices.group(action,group,if(action=="CQ")text else "")
+            }.getOrNull()
+            if(!AprsProtocol.validCallsign(account) || !AprsProtocol.validCallsign(peer) || account==peer ||
+                (if(group.isEmpty()) !AprsMessages.validLongText(text) else command==null)) {
+                rejected(if(group.isEmpty()) "Enter valid callsigns and a message of up to 300 APRS characters."
+                    else "Check the group name and message length.")
                 return@launch
             }
-            saved("Unable to save the message") {
+            saved("Unable to save the message",::rejected) {
                 migration.await()
-                store.enqueue(account, peer, text)
-                event("queued", JSONObject().put("account", account).put("peer", peer).put("body", text).toString())
+                if(command!=null)store.enqueueParts(account,peer,listOf(command),internetOnly=true)
+                else if(peer in internetOnlyPeers)store.enqueueParts(account,peer,AprsMessages.split(text),internetOnly=true)
+                else store.enqueue(account,peer,text)
+                event("queued",JSONObject().put("account",account).put("peer",peer).put("group",group)
+                    .put("body",text).put("action",action).put("request",request).toString())
             }
         }
     }
@@ -151,8 +211,10 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             centerStartupFilter=startup
             client = next
             val internetRepository=object : ChatRepository by store {
-                override suspend fun pending(account: String): List<PendingChat> =
-                    if(radioAccount==account && tnc?.canSend()==true) emptyList() else store.pending(account)
+                override suspend fun pending(account: String): List<PendingChat> {
+                    val routes=if(radioAccount==account && tnc?.canSend()==true) setOf("is") else setOf("is","best")
+                    return store.pending(account,routes,internetOnlyPeers)
+                }
             }
             internetChat = ChatSession(call, next, internetRepository, scope) { event("chatError", it) }
             next.start(config)
@@ -166,6 +228,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                             AprsConnectionState.VERIFIED -> "Verified as $call"
                             AprsConnectionState.RECONNECTING -> "Reconnecting"
                         })
+                        if(state==AprsConnectionState.VERIFIED)clearBeaconConnectionWarning(call)
                     }
                 }
                 launch {
@@ -216,19 +279,25 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             radioAccount=call
             val stations = AprsStationStore()
             val name = codec.protocol.name + " TNC"
+            tncName=name
             tncJob = scope.launch {
                 var attempt = 0
                 while (isActive && request==radioRequest) {
-                val link = TncLink(call, AprsTnc(codec.protocol, channel), path, transmit, channel) { event("diagnostic", it) }
+                val link = TncLink(call,AprsTnc(codec.protocol,channel),path,transmit,channel,{call==savedCallsign()}) { event("diagnostic", it) }
                 tnc = link
-                radioChat = ChatSession(call, link, store, scope) { event("chatError", it) }
+                val radioRepository=object : ChatRepository by store {
+                    override suspend fun pending(account:String):List<PendingChat> =
+                        store.pending(account,setOf("rf","best"),internetOnlyPeers)
+                }
+                radioChat = ChatSession(call, link, radioRepository, scope) { event("chatError", it) }
                 event("tncStatus", "Opening $name…")
                 try {
                     val open = tncDevices.prepare(kind, device, host.trim(), port, baud)
                     link.run(open, {
                         attempt = 0
                         event("diagnostic", link.diagnostics())
-                        event("tncStatus", if (transmit) "$name · RF transmit enabled" else "$name · receive only")
+                        link.status(name)?.let {event("tncStatus",it)}
+                        if(link.canSend())clearBeaconConnectionWarning(call)
                     }) { packet ->
                         val now = System.currentTimeMillis()
                         stations.receive(packet.line(), now)
@@ -284,6 +353,10 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             location.bearing.takeIf { location.hasBearing() }?.toDouble(),
             location.altitude.takeIf { location.hasAltitude() })
         latestFix=p
+        if(beaconWaitingForFix) {
+            beaconWaitingForFix=false
+            event("beaconResult","")
+        }
         centerFilterOnFix()
 
         if (preferences.getString("gpx", "on") == "on") {
@@ -318,21 +391,45 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         centerStartupFilter=false
     }
 
+    private var beaconBlockedByConnection=false
+    private var beaconWaitingForFix=false
+
+    private fun savedCallsign()=preferences.getString("call","").orEmpty().trim().uppercase()
+
+    private fun clearBeaconConnectionWarning(account:String) {
+        if(beaconBlockedByConnection && account==savedCallsign()) {
+            beaconBlockedByConnection=false
+            event("beaconResult","")
+        }
+    }
+
     fun beaconNow(){
         scope.launch {
             val now=System.currentTimeMillis()
             val p=latestFix
             val link=tnc
-            val account=preferences.getString("call","").orEmpty()
-            val internet=client?.takeIf { it.state.value==AprsConnectionState.VERIFIED && account==internetAccount }
+            val account=savedCallsign()
+            val verified=client?.takeIf {it.state.value==AprsConnectionState.VERIFIED}
+            val internet=verified?.takeIf {account==internetAccount}
+            val radio=link?.takeIf {it.canSend() && radioAccount==account}
+            beaconBlockedByConnection=internet==null && radio==null
+            beaconWaitingForFix=!beaconBlockedByConnection && (p==null || now-p.fix.timeMillis !in 0..30000)
             when {
-                internet==null && (link?.canSend()!=true || radioAccount!=account)->event("beaconResult","Sign in to APRS-IS with a verified passcode or connect a transmit-enabled RF port.")
+                beaconBlockedByConnection->{
+                    val detail=when {
+                        verified!=null -> "APRS-IS is verified as $internetAccount. Connect using your saved beacon callsign."
+                        client?.state?.value==AprsConnectionState.CONNECTING || client?.state?.value==AprsConnectionState.RECONNECTING ->
+                            "Waiting for APRS-IS to verify your login."
+                        else -> "Sign in to APRS-IS with a verified passcode or connect a transmit-enabled RF port."
+                    }
+                    event("beaconResult",detail)
+                }
                 p==null || now-p.fix.timeMillis !in 0..30000->event("beaconResult","Start GPS and wait for a fresh, accurate fix.")
-                sending?.isActive==true->event("beaconResult","A beacon write is already in progress.")
+                sending?.isActive==true->event("beaconHint","A beacon write is already in progress.")
                 else->{
                     val decision=policy.evaluate(p,now,true,forced=true)
-                    if(decision!=null)sendBeacon(link,p,now,decision.reason,internet,account)
-                    else event("beaconResult","Wait two seconds between beacon writes.")
+                    if(decision!=null)sendBeacon(radio,p,now,decision.reason,internet,account)
+                    else event("beaconHint","Wait two seconds between beacon writes.")
                 }
             }
         }
@@ -345,6 +442,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                 if(internet!=null)internet.sendBroadcast(account,AprsProtocol.beacon(account,p.fix))
                 else requireNotNull(link).beacon(p)
                 activePolicy.sent(p, now)
+                beaconBlockedByConnection=false
                 event("beaconResult",(if(internet!=null)"APRS-IS" else "RF")+" host write succeeded · "+reason+" · "+java.text.DateFormat.getTimeInstance().format(java.util.Date(now)))
                 if(internet==null && link!=null)event("diagnostic",link.diagnostics())
             } catch (e: CancellationException) { throw e }
@@ -423,13 +521,13 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         publishStations()
     }
 
-    private suspend fun saved(error: String, action: suspend () -> Unit) {
+    private suspend fun saved(error: String, report:(String)->Unit={event("chatError",it)}, action: suspend () -> Unit) {
         try {
             action()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            event("chatError", error)
+            report(error)
         }
     }
 

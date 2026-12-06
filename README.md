@@ -52,11 +52,11 @@ Search for addresses, coordinates, Plus Codes or shared Google Maps links, choos
 
 Tap a station or select one under **Stations → Station details**. Choose **Follow**, **Co-follow**, **Message**, or **Directions** to its reported position. Check the last-heard time for moving stations. A pan pauses station follow; tap the resume control to rejoin it. The **Stations** panel offers automatic, selected-only and all-callsign labels.
 
-**QSO inbox** lists conversations, unread counts and delivery state. New messages can open their conversation through Android notifications. ANSRVR group controls are in **Conversations**. During guidance, tap the trip bar to return to the route. **Menu** contains GPS, radio, APRS-IS, beaconing, imports and updates.
+**Messages** lists direct and ANSRVR conversations with the latest message and unread count. Incoming bubbles show the sender and time. With Android notifications enabled, each conversation gets its own alert with a message preview. Tap it to open the conversation. **Message notifications** controls this channel independently of the ongoing background GPS notification. During guidance, tap the trip bar to return to the route. **Menu** contains GPS, radio, APRS-IS, beaconing, imports and updates.
 
 ### Offline maps
 
-Under **Menu → Offline maps**, frame the area on the map, choose zoom levels, and give the area a name. Check the estimated size before downloading. **View & verify** returns to a named area and checks the original selection on disk. **Fill missing tiles** resumes partial downloads. Removing an area preserves tiles shared with other named areas. The visible-area planner and center-first download order use the shared APRS core.
+Under **Menu → Offline maps**, tap or pan to center the outline. Choose a custom frame, a five-mile neighborhood (zooms 10–15), or a 200-mile region (zooms 0–16). Adjust the zoom levels and name the area. The estimate shows existing tiles, missing tiles and estimated transfer size; downloads skip tiles already saved. **View & verify** returns to a named area and checks the original selection on disk. **Fill missing tiles** resumes partial downloads. Removing an area preserves tiles shared with other named areas. The visible-area planner and center-first download order use the shared APRS core.
 
 Raster imagery and routable road data are separate. Turn off **Online map tiles** to inspect saved imagery; if an online tile fails, the map also tries its saved copy. **Import routing region (.osm)** supplies roads for search and directions. Route previews identify a named area containing the route when one is available.
 

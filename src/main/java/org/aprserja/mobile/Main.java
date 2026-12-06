@@ -54,29 +54,34 @@ public class Main extends Activity {
             new org.aprsfoundation.core.AprsFix(targetLat,targetLon,0L,0.0));
     }
     @JavascriptInterface public boolean unlimitedMaps(){return session.maps.unlimited();}
-    @JavascriptInterface public void earlierChat(String call,String peer){aprs.earlier(call,peer);}
-    @JavascriptInterface public long tileCount(double lat,double lon,double world,int w,int h,int low,int high){return session.maps.count(lat,lon,world,w,h,low,high);}
-    @JavascriptInterface public void downloadTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.start(lat,lon,world,w,h,low,high);}
-    @JavascriptInterface public void verifyTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.verify(lat,lon,world,w,h,low,high);}
+    @JavascriptInterface public void earlierChat(String call,String peer,String group){aprs.earlier(call,peer,group);}
+    @JavascriptInterface public void estimateTiles(double lat,double lon,double world,int w,int h,int low,int high,int miles,String request){
+        session.maps.estimate(lat,lon,world,w,h,low,high,miles,(total,saved,bytes)->{
+            event("tileEstimate",new org.json.JSONArray().put(request).put(total).put(saved).put(bytes).toString());
+            return kotlin.Unit.INSTANCE;
+        });
+    }
+    @JavascriptInterface public boolean downloadTiles(double lat,double lon,double world,int w,int h,int low,int high,int miles){return session.maps.start(lat,lon,world,w,h,low,high,miles);}
+    @JavascriptInterface public void verifyTiles(double lat,double lon,double world,int w,int h,int low,int high,int miles,String request){
+        session.maps.verify(lat,lon,world,w,h,low,high,miles,text->{event("coverageStatus",new org.json.JSONArray().put(request).put(text).toString());return kotlin.Unit.INSTANCE;});
+    }
     @JavascriptInterface public void removeArea(String area,String others){session.maps.remove(area,others,name->{session.publish("areaRemoved",name);return kotlin.Unit.INSTANCE;});}
     @JavascriptInterface public void cancelTiles(){session.maps.cancel();}
     @JavascriptInterface public void beaconNow(){aprs.beaconNow();}
-    @JavascriptInterface public void displayed(String account,String peer,String ids){aprs.displayed(account,peer,ids);}
-    @JavascriptInterface public String groupCommand(String action,String name,String text){
-        try{return org.aprsfoundation.core.AprsServices.INSTANCE.group(action,name,text);}catch(IllegalArgumentException invalid){return "";}
-    }
+    @JavascriptInterface public void displayed(String account,String peer,String group,String ids){aprs.displayed(account,peer,group,ids);}
     @JavascriptInterface public void qsoNotifications(){runOnUiThread(()->{
         if(android.os.Build.VERSION.SDK_INT>=33 && !locationAllowed(android.Manifest.permission.POST_NOTIFICATIONS))
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},13);
-        else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
+        else startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,"qsos"));
     });}
     private boolean pageReady;
     private void openPendingQso(){
         Intent intent=getIntent();
         if(!pageReady || !intent.hasExtra("qsoPeer"))return;
         String peer=intent.getStringExtra("qsoPeer"),account=intent.getStringExtra("qsoAccount");
-        intent.removeExtra("qsoPeer");intent.removeExtra("qsoAccount");
-        if(peer!=null && account!=null)event("openQso",new org.json.JSONArray().put(account).put(peer).toString());
+        String group=intent.getStringExtra("qsoGroup");
+        intent.removeExtra("qsoPeer");intent.removeExtra("qsoAccount");intent.removeExtra("qsoGroup");
+        if(peer!=null && account!=null)event("openQso",new org.json.JSONArray().put(account).put(peer).put(group==null?"":group).toString());
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);openPendingQso();}
     private static final int MAP_PERMISSION=12;
@@ -339,8 +344,8 @@ public class Main extends Activity {
     @JavascriptInterface public boolean save(String key,String value){return getSharedPreferences("radio",0).edit().putString(key,value).commit();}
     @JavascriptInterface public String sample(){try(InputStream in=getAssets().open("boston.osm")){return readRegion(in);}catch(Exception e){return "";}}
     @JavascriptInterface public void importChats(String chats,String outbox){aprs.importLegacy(chats,outbox);}
-    @JavascriptInterface public void selectChat(String call,String peer){aprs.select(call,peer);}
-    @JavascriptInterface public void queueChat(String call,String peer,String body){aprs.enqueue(call,peer,body);}
+    @JavascriptInterface public void selectChat(String call,String peer,String group){aprs.select(call,peer,group);}
+    @JavascriptInterface public void queueChat(String call,String peer,String body,String group,String action,String request){aprs.enqueue(call,peer,body,group,action,request);}
     @JavascriptInterface public void exportGpx(){runOnUiThread(()->startActivityForResult(
         new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/gpx+xml")
             .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"APRSERJa.gpx"),2));}

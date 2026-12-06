@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-const stationStrip={tracking:false,availability:"GPS off",lastFix:0,internet:"Disconnected",notice:"",expires:0};
-function drawStrip(){
+const stationStrip={tracking:false,availability:"GPS off",lastFix:0,internet:"Disconnected",notice:"",noticeType:"",expires:0};
+let stripTimer;
+function gpsStatusText(){
  const s=stationStrip;
- const gps=s.tracking && !s.availability.startsWith("GPS off")
+ return s.tracking && !s.availability.startsWith("GPS off")
    ? (s.lastFix && Date.now()-s.lastFix<60000?"GPS active":"GPS waiting for fix") : s.availability;
+}
+function drawStrip(){
+ const s=stationStrip,gps=gpsStatusText();
+ if(!cameraFeedback && el("gps-state").textContent!==gps)el("gps-state").textContent=gps;
  const internet=s.internet==="Receiving"?(Radio.read("is-pass")==="-1"?"receive only":"unverified · check passcode"):s.internet;
  const transient=s.notice && Date.now()<s.expires;
  const value=transient?s.notice:gps+" · APRS-IS "+internet;
@@ -11,19 +16,27 @@ function drawStrip(){
  if(strip.textContent!==value)strip.textContent=value;
  strip.parentElement.dataset.alert=String(Boolean(transient || gps.startsWith("GPS off") || /disconnected|reconnecting|unverified/i.test(internet)));
 }
+function showStripNotice(type,message){
+ const s=stationStrip;
+ clearTimeout(stripTimer);
+ s.notice=message;s.noticeType=type;s.expires=Date.now()+8500;
+ stripTimer=setTimeout(drawStrip,8500);drawStrip();
+}
 function updateStrip(type,data){
  const s=stationStrip;
  if(type==="restoreSignIn"){showSignin();return;}
  if(type==="startup"){startInternet();return;}
- if(type==="tracking"){s.tracking=data==="on";s.lastFix=0;s.availability=s.tracking?"GPS waiting for fix":"GPS off";}
- else if(type==="gpsAvailability"){el("gps-settings").hidden=!/permission|enable device/i.test(data);el("gps-state").textContent=data;s.availability=data;if(data.startsWith("GPS off"))s.lastFix=0;}
- else if(type==="gps")s.lastFix=JSON.parse(data).time;
+ if(type==="tracking"){s.tracking=data==="on";s.lastFix=0;s.availability=s.tracking?"GPS waiting for fix":"GPS off";cameraFeedback="";}
+ else if(type==="gpsAvailability"){el("gps-settings").hidden=!/permission|enable device/i.test(data);s.availability=data;cameraFeedback="";if(data.startsWith("GPS off"))s.lastFix=0;}
+ else if(type==="gps"){s.lastFix=JSON.parse(data).time;if(cameraFeedback==="error")cameraFeedback="";if(s.noticeType==="mapLocationError")s.expires=0;}
  else if(type==="status")s.internet=data;
- else if(["chatError","mapLocationError","tncDeviceError"].includes(type) ||
+ else if(type==="mapLocation"){if(s.noticeType==="mapLocationError")s.expires=0;}
+ else if(type==="tncDevices"){if(s.noticeType==="tncDeviceError")s.expires=0;}
+ else if(["chatError","mapLocationError","tncDeviceError","beaconHint"].includes(type) ||
       (["beaconResult","diagnostic","downloadStatus","tncStatus","setupReading"].includes(type) &&
-      /fail|error|denied|unavailable|unable|disconnect|retry|stopped|connect a|wait for|timed out/i.test(data))){
-   s.notice=type==="tncDeviceError"?JSON.parse(data).message:data;s.expires=Date.now()+8500;
- }else return;
+      /fail|error|denied|unavailable|unable|disconnect|retry|stopped|connect a|wait for|waiting for|timed out/i.test(data))){
+   showStripNotice(type,type==="tncDeviceError"?JSON.parse(data).message:data);return;
+ }else if(s.noticeType===type || type==="beaconResult" && s.noticeType==="beaconHint")s.expires=0;
  drawStrip();
 }
 function validStation(account){return /^[A-Z0-9]{3,6}(-[1-9A-Z][0-9A-Z]?)?$/.test(account)&&account.length<=9;}

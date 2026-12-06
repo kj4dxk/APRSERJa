@@ -74,9 +74,10 @@ public final class TrackingService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Main.class)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,TrackingService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
-        String detail=gpsActive && radioActive ? "GPS and TNC active" : gpsActive ? "GPS tracking active" : "TNC session active";
+        String detail=gpsActive ? "Keeps GPS tracking working while APRSERJa is not visible." : "Keeps your radio connection active while APRSERJa is not visible.";
         Notification notification=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("APRSERJa").setContentText(detail).setContentIntent(open)
+            .setContentTitle(gpsActive ? (radioActive ? "GPS tracking and radio active" : "GPS tracking active") : "Radio connection active").setContentText(detail)
+            .setStyle(new Notification.BigTextStyle().bigText(detail)).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
             .addAction(new Notification.Action.Builder(null,"Stop mobile session",stop).build()).setOngoing(true).build();
         if(Build.VERSION.SDK_INT>=29) {
             int types=(gpsActive ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0)

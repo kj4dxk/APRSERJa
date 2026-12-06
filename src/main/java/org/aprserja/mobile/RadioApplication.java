@@ -19,6 +19,7 @@ public final class RadioApplication extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        getSystemService(android.app.NotificationManager.class).createNotificationChannel(new android.app.NotificationChannel("qsos","Incoming APRS messages",android.app.NotificationManager.IMPORTANCE_DEFAULT));
         maps=new OfflineMaps(this,text->{publish("downloadStatus",text);return kotlin.Unit.INSTANCE;});
         aprs=new MobileAprs(this,(type,data)->{publish(type,data);return kotlin.Unit.INSTANCE;});
     }
@@ -28,14 +29,14 @@ public final class RadioApplication extends Application {
             if(type.equals("incomingQso")){
                 try{
                     org.json.JSONObject q=new org.json.JSONObject(data);
-                    String account=q.getString("account"),peer=q.getString("peer"),key=account+"/"+peer;
+                    String account=q.getString("account"),peer=q.getString("peer"),group=q.optString("group"),key=account+"/"+peer+"/"+group;
                     android.app.NotificationManager manager=getSystemService(android.app.NotificationManager.class);
-                    manager.createNotificationChannel(new android.app.NotificationChannel("qsos","Incoming APRS messages",android.app.NotificationManager.IMPORTANCE_DEFAULT));
                     android.content.Intent open=new android.content.Intent(this,Main.class).setAction("org.aprserja.QSO."+key)
-                        .putExtra("qsoAccount",account).putExtra("qsoPeer",peer).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP|android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                        .putExtra("qsoAccount",account).putExtra("qsoPeer",peer).putExtra("qsoGroup",group).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP|android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
                     android.app.PendingIntent target=android.app.PendingIntent.getActivity(this,0,open,android.app.PendingIntent.FLAG_IMMUTABLE|android.app.PendingIntent.FLAG_UPDATE_CURRENT);
                     if(manager.areNotificationsEnabled()) manager.notify(key,2,new android.app.Notification.Builder(this,"qsos").setSmallIcon(android.R.drawable.sym_action_chat)
-                        .setContentTitle("APRS message from "+peer).setContentText("Open conversation for "+account).setAutoCancel(true).setContentIntent(target).build());
+                        .setContentTitle(group.isEmpty()?"APRS message from "+peer:"ANSRVR group "+group).setContentText(q.optString("body")).setStyle(new android.app.Notification.BigTextStyle().bigText(q.optString("body")))
+                        .setCategory(android.app.Notification.CATEGORY_MESSAGE).setVisibility(android.app.Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(target).build());
                 }catch(org.json.JSONException ignored){}
                 return;
             }

@@ -22,6 +22,7 @@ internal class TncLink(
     private val codec: AprsTnc,
     private val path: List<String>,
     private val transmit: Boolean, private val channel: Int,
+    private val accountMatches: () -> Boolean,
     private val report: (String) -> Unit
 ) : AprsMessageTransport, Closeable {
     private val incoming = Channel<AprsMessage>(64)
@@ -47,7 +48,13 @@ internal class TncLink(
         }
     }
 
-    override fun canSend() = transmit && io != null
+    override fun canSend() = transmit && io != null && accountMatches()
+
+    fun status(name:String):String? = if(io==null) null else when {
+        !transmit -> "$name · receive only"
+        !accountMatches() -> "$name · RF transmit paused · TNC callsign $account differs from saved callsign"
+        else -> "$name · RF transmit enabled"
+    }
 
     @Synchronized
     fun own(resource: Closeable) {
@@ -92,7 +99,7 @@ internal class TncLink(
         require(account == this@TncLink.account)
         writes.withLock {
             val active = io
-            check(transmit && active != null) { "TNC transmit is unavailable" }
+            check(transmit && active != null && accountMatches()) { "TNC transmit is unavailable for this callsign" }
             active.write(codec.encode(packet))
             sent.incrementAndGet()
             report(diagnostics())

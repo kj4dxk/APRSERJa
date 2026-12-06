@@ -99,7 +99,7 @@ const mapView = (() => {
   };
   map.onpointerup=e=>{completedTap=pointers.has(e.pointerId)?tap:null;tap=null;pointers.delete(e.pointerId);};
   // Open after the synthesized click so it cannot activate a newly exposed sheet button.
-  map.onclick=()=>{if(completedTap)stationMenu(completedTap.x,completedTap.y);completedTap=null;};
+  map.onclick=()=>{if(completedTap){if(chooserVisible()){center=coordinates(completedTap.x,completedTap.y);draw();}else stationMenu(completedTap.x,completedTap.y);}completedTap=null;};
   map.onpointercancel=map.onlostpointercapture=e=>{tap=null;pointers.delete(e.pointerId);};
   window.addEventListener("online",()=>{for(const t of cache.values())if(t.retry||t.triedSaved)t.retry=1;paintSoon();});
  }

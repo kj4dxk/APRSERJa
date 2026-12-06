@@ -2,17 +2,38 @@
 const atlas=(()=>{
  let panel="map",place=null,start=null,trip=null,requestFix=false,progress=0,muted=localStorage.voiceMuted==="true";
  let maneuverList=[],remainingKm=[],offRoute=0,lastReplan=0,spoken=-1,resumeCamera=null,downloadArea=null;
- let occupied=[],selectedCall="",labels=localStorage.mapLabels||"auto";
- const titles={search:"Search results",place:"Selected place",trip:"Directions",station:"Station details",stations:"Stations",messages:"Messages",tools:"Field tools",offline:"Offline maps"};
+ let occupied=[],selectedCall="",labels=localStorage.mapLabels||"auto",coverageFrame="",coverageRequest="";
+ const titles={search:"Search results",place:"Selected place",trip:"Directions",station:"Station details",stations:"Heard stations",messages:"Messages",tools:"Field tools",offline:"Offline maps"};
  function show(name){
-  panel=name;el("search-bar").hidden=!["tools","search"].includes(name);Radio.panelOpen(name!=="map");el("sheet").hidden=name==="map";el("sheet-title").textContent=titles[name]||"";
+  const restoringMap=["stations","messages"].includes(panel) && !["stations","messages"].includes(name);
+  panel=name;el("workspace").dataset.screen=name;el("search-bar").hidden=!["tools","search"].includes(name);Radio.panelOpen(name!=="map");el("sheet").hidden=name==="map";el("sheet-title").textContent=titles[name]||"";
   document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==name);
   document.querySelectorAll("[data-nav]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.nav===name||b.dataset.nav==="map"&&["place","trip","search","station"].includes(name))));
   el("sheet").scrollTop=0;
-  if(name==="messages")el("inbox").open=true;
-  if(name==="stations")el("stations-hint").textContent=stations.size?stations.size+" heard stations":"No stations heard. Check APRS-IS or your TNC in Tools.";
-  if(name==="offline")areas();
+  if(name==="stations")renderStations();
+  if(name==="offline"){estimateKey="";areas();}
+  if(restoringMap && followCall)updateFollow();
   draw();
+ }
+ function renderStations(){
+  if(panel!=="stations")return;
+  const query=el("station-search").value.trim().toUpperCase();
+  const matches=Array.from(stations.keys()).filter(call=>call.toUpperCase().includes(query)).sort();
+  const title="Heard stations · "+(query?matches.length+" of ":"")+stations.size;
+  el("sheet-title").textContent=title;
+  const list=el("station-list"),empty=el("station-empty");
+  const rows=matches.map(call=>{
+   const row=document.createElement("li"),button=document.createElement("button");
+   button.type="button";button.textContent=call;button.onclick=()=>{
+    const point=stations.get(call);if(!point)return;
+    center=point;el("follow").checked=false;stopFollowing();
+    el("target-call").replaceChildren(new Option(call,call));stationDetails();show("station");
+   };
+   row.append(button);return row;
+  });
+  list.replaceChildren(...rows);
+  empty.textContent=stations.size?"No callsigns match your search.":"No stations heard. Check APRS-IS or your TNC in Menu.";
+  empty.hidden=matches.length>0;
  }
  function remember(){
   try{localStorage.mapSession=JSON.stringify({trip,start,place,center,scale,progress,followCall,bothStations,resumeCamera});}catch(_){}
@@ -145,10 +166,16 @@ const atlas=(()=>{
  }
  function entries(){try{return JSON.parse(localStorage.areaFrames||"[]");}catch(_){return [];}}
  function showArea(a){
+  el("area-preset").value=String(a.miles||0);el("area-hint").textContent=a.miles?"Pan to move the "+a.miles+"-mile circle.":"Pan and zoom to fit the area inside the outline.";
   center=a.center;scale=a.scale;el("zoom-low").value=a.low;el("zoom-high").value=a.high;el("area-name").value=a.name;
   stopFollowing();el("follow").checked=false;el("offline-panel").open=true;initializedZoom=true;draw();
  }
  function coveragePoints(a,points){
+  if(a.miles)return points.every(p=>{
+   const rad=Math.PI/180,dLat=(p.lat-a.center.lat)*rad,dLon=(p.lon-a.center.lon)*rad;
+   const h=Math.sin(dLat/2)**2+Math.cos(p.lat*rad)*Math.cos(a.center.lat*rad)*Math.sin(dLon/2)**2;
+   return 2*3958.7613*Math.asin(Math.sqrt(Math.min(1,h)))<=a.miles;
+  });
   const f=p=>Math.asinh(Math.tan(Math.min(85.05113,Math.max(-85.05113,p.lat))*Math.PI/180));
   return points.every(p=>Math.abs(((p.lon-a.center.lon+540)%360)-180)*a.scale<=a.w/2
     && Math.abs(f(p)-f(a.center))*180/Math.PI*a.scale<=a.h/2);
@@ -159,32 +186,55 @@ const atlas=(()=>{
    const card=document.createElement("article"),heading=document.createElement("strong"),detail=document.createElement("p"),actions=document.createElement("div");
    heading.textContent=a.name;
    const roadsHere=snap(a.center,driving)||snap(a.center,graph);
-   detail.textContent="Saved imagery · zoom "+a.low+"–"+a.high+" · "+(roadsHere?"Road data near center":"No road data near center");
+   detail.textContent=(a.partial?"Partial download · ":"")+(a.miles?a.miles+"-mile radius":"Map frame")+" · zoom "+a.low+"–"+a.high+" · "+(roadsHere?"Road data near center":"No road data near center");
    actions.className="row";
    function action(text,handle){const b=document.createElement("button");b.textContent=text;b.onclick=handle;actions.append(b);return b;}
-   action("View & verify",()=>{showArea(a);Radio.verifyTiles(a.center.lat,a.center.lon,a.scale*360,a.w,a.h,a.low,a.high);});
-   action("Fill missing tiles",()=>{downloadArea=a;localStorage.pendingArea=JSON.stringify(a);Radio.downloadTiles(a.center.lat,a.center.lon,a.scale*360,a.w,a.h,a.low,a.high);});
+   action("View & verify",()=>{showArea(a);verifyCoverage([a.center.lat,a.center.lon,a.scale*360,a.w,a.h,a.low,a.high,a.miles||0]);});
+   action("Fill missing tiles",()=>{beginDownload(a,[a.center.lat,a.center.lon,a.scale*360,a.w,a.h,a.low,a.high,a.miles||0]);});
    const remove=action("Remove",()=>{if(remove.textContent==="Remove"){remove.textContent="Confirm removal";return;}
     Radio.removeArea(JSON.stringify(a),JSON.stringify(entries().filter(e=>e.name!==a.name)));});
    card.append(heading,detail,actions);list.append(card);
   }
   if(!list.children.length)list.textContent="No named areas saved yet.";
  }
+ function setCoverageFrame(args){
+  const frame=JSON.stringify(args);
+  if(coverageFrame===frame)return;
+  coverageFrame=frame;coverageRequest="";el("coverage-state").textContent="";
+ }
+ function verifyCoverage(args=downloadArgs()){
+  setCoverageFrame(downloadArgs());
+  coverageRequest=Date.now()+"-"+Math.random();
+  el("coverage-state").textContent="Checking saved coverage…";
+  Radio.verifyTiles(...args,coverageRequest);
+ }
+ function coverageResult([request,message]){
+  if(request===coverageRequest)el("coverage-state").textContent=message;
+ }
+ function beginDownload(area,args){
+  if(downloadArea)return;
+  if(!Radio.downloadTiles(...args))return;
+  downloadArea=area;localStorage.pendingArea=JSON.stringify(area);
+  el("download-state").textContent="Starting download…";
+ }
  function download(){
   const args=downloadArgs(),name=el("area-name").value.trim()||("Map at "+coordinateText(center));
-  downloadArea={name,center:{lat:center.lat,lon:center.lon},scale,w:map.clientWidth,h:map.clientHeight,low:args[5],high:args[6]};localStorage.pendingArea=JSON.stringify(downloadArea);Radio.downloadTiles(...args);
+  beginDownload({name,center:{lat:center.lat,lon:center.lon},scale,w:args[3],h:args[4],low:args[5],high:args[6],miles:args[7]},args);
  }
  function downloaded(message){
+  if(!message.startsWith("Downloading"))estimateKey="";
   if(!downloadArea){try{downloadArea=JSON.parse(localStorage.pendingArea||"null");}catch(_){}}
-  if(message.startsWith("Canceled")||message.startsWith("Stopped")){downloadArea=null;delete localStorage.pendingArea;}
-  if(downloadArea&&message.startsWith("Saved ")&&!message.startsWith("Saved coverage")){
+  if(message.startsWith("Saved ") || message.startsWith("Area removed")){coverageRequest="";el("coverage-state").textContent="";}
+  const incomplete=message.startsWith("Canceled")||message.startsWith("Stopped after");
+  if(downloadArea&&(incomplete || message.startsWith("Saved ")&&!message.startsWith("Saved coverage"))){
+   downloadArea.partial=incomplete;
    const items=entries().filter(a=>a.name!==downloadArea.name);items.unshift(downloadArea);localStorage.areaFrames=JSON.stringify(items);downloadArea=null;delete localStorage.pendingArea;areas();
   }
  }
  function install(){
-  document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{document.activeElement?.blur();show(b.dataset.nav);});
+  document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{document.activeElement?.blur();if(b.dataset.nav==="messages")showMessagesInbox();else show(b.dataset.nav);});
   el("dismiss").onclick=closePanel;
-  el("offline-open").onclick=()=>{show("offline");el("offline-panel").open=true;};
+  el("offline-open").onclick=()=>{stopFollowing();el("follow").checked=false;show("offline");el("offline-panel").open=true;};
   el("download-start").onclick=download;el("sheet").addEventListener("scroll",markVisibleChat,{passive:true});
   el("density").value=labels;el("density").onchange=()=>{labels=el("density").value;localStorage.mapLabels=labels;draw();};
   el("place-open").onclick=()=>{const r=locationResults[el("places").value];if(r)pick(r.p,r.label);};
@@ -202,12 +252,12 @@ const atlas=(()=>{
   el("end-trip").onclick=()=>{trip=null;start=null;place=null;requestFix=false;clearLine();tripStatus("");closePanel();remember();};
   el("route-import").onclick=()=>Radio.region();
   el("station-nav").onclick=()=>{const p=stations.get(el("target-call").value);if(p){pick(p,p.name,p.name);plan("drive");}};
-  el("locate").onclick=()=>{const p=stations.get(el("stations").value);if(!p)return;center=p;el("follow").checked=false;stopFollowing();el("target-call").replaceChildren(new Option(p.name,p.name));stationDetails();show("station");};
+  el("station-search").oninput=()=>{el("station-list").scrollTop=0;renderStations();};
   el("camera-mode").onclick=()=>{if(resumeCamera&&!followCall){startFollowing(resumeCamera.name,resumeCamera.both);draw();}else show("stations");};
   window.addEventListener("pagehide",remember);document.addEventListener("visibilitychange",()=>{if(document.hidden)remember();});
   new ResizeObserver(()=>draw()).observe(el("map-stage"));
   setInterval(()=>{if(fix)draw();},30000);
   show("map");if(!Radio.hasImportedRegion())restore();
  }
- return {removed(name){localStorage.areaFrames=JSON.stringify(entries().filter(a=>a.name!==name));areas();mapView.refreshOffline();},show,pick,install,update,resultFix,fixError,restore,remember,fresh,since,pausedCamera,cameraButton,label,markers,downloaded,back(){if(panel==="map")return false;closePanel();return true;},selectCall(name){selectedCall=name;}};
+ return {removed(name){localStorage.areaFrames=JSON.stringify(entries().filter(a=>a.name!==name));areas();mapView.refreshOffline();},show,pick,install,renderStations,update,resultFix,fixError,restore,remember,fresh,since,pausedCamera,cameraButton,label,markers,downloaded,verifyCoverage,setCoverageFrame,coverageResult,back(){if(panel==="map")return false;if(panel==="messages" && !el("qso-panel").hidden)showMessagesInbox();else closePanel();return true;},selectCall(name){selectedCall=name;}};
 })();

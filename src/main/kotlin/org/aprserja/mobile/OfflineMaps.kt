@@ -17,24 +17,73 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
     private val root=File(context.filesDir,"offline-tiles")
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private var job: Job?=null
-    private fun plan(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int):List<TileBand> {
+    private fun plan(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int,miles:Int):List<TileBand> {
         require(lat in -90.0..90.0 && lon in -180.0..180.0 && world in 256.0..134217728.0 && w in 1..16384 && h in 1..16384)
+        require(low in 0..18 && high in low..18)
+        require(miles==0 || miles==5 || miles==200)
+        if(miles>0)return radiusTiles(lat,lon,miles.toDouble(),low,high)
         return framedTiles(lat,lon,log2(world/512),w.toDouble(),h.toDouble(),low,high)
     }
-    fun count(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int):Long =
-        runCatching {plan(lat,lon,world,w,h,low,high).sumOf {it.count}}.getOrDefault(-1L)
+    private var estimateJob:Job?=null
+    @Synchronized fun estimate(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int,miles:Int,result:(Long,Long,Long)->Unit){
+        estimateJob?.cancel()
+        estimateJob=scope.launch {
+            try {
+                val bands=plan(lat,lon,world,w,h,low,high,miles)
+                val total=bands.sumOf {it.count}
+                val sizes=LongArray(19);val counts=LongArray(19)
+                var saved=0L
+                for(file in savedTiles(bands)){
+                    ensureActive()
+                    val size=file.length()
+                    if(size>0){val z=file.parentFile!!.parentFile!!.name.toInt();saved++;sizes[z]+=size;counts[z]++}
+                }
+                val typical=if(saved>0)sizes.sum()/saved else 20L*1024
+                val bytes=bands.groupBy {it.z}.entries.sumOf {(z,level)->
+                    (level.sumOf {it.count}-counts[z])*(if(counts[z]>0)sizes[z]/counts[z] else typical)
+                }
+                ensureActive();result(total,saved,bytes)
+            }catch(e:CancellationException){throw e}
+             catch(e:Exception){result(-1,0,0)}
+        }
+    }
     fun unlimited()=Regex("KJ4DXK(?:-[A-Z0-9]{1,2})?",RegexOption.IGNORE_CASE).matches(prefs.getString("call","").orEmpty().trim())
 
-    private fun savedTiles(bands:List<TileBand>)=root.walkTopDown().filter {file->
-        val z=file.parentFile?.parentFile?.name?.toIntOrNull()
-        val x=file.parentFile?.name?.toIntOrNull()
-        val y=file.nameWithoutExtension.toIntOrNull()
-        file.extension=="png" && x!=null && y!=null && bands.any {it.z==z && x in it.x && y in it.y}
+    // The shared planner returns bands in north-to-south order within each zoom.
+    // At the date line, two longitude ranges can cover the same tile row.
+    private class TileRegion(bands:List<TileBand>) {
+        val levels=bands.groupBy {it.z}
+        fun contains(z:Int,x:Int,y:Int):Boolean {
+            val ranges=levels[z] ?: return false
+            var i=ranges.binarySearch {band->when {
+                y<band.y.first->1
+                y>band.y.last->-1
+                else->0
+            }}
+            if(i<0)return false
+            while(i>0 && y in ranges[i-1].y)i--
+            while(i<ranges.size && y in ranges[i].y){
+                if(x in ranges[i].x)return true
+                i++
+            }
+            return false
+        }
     }
-    fun verify(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int){
+
+    private fun savedTiles(bands:List<TileBand>):Sequence<File>{
+        val region=TileRegion(bands)
+        return region.levels.keys.asSequence().flatMap {z->
+            File(root,z.toString()).walkTopDown().filter {file->
+                val x=file.parentFile?.name?.toIntOrNull()
+                val y=file.nameWithoutExtension.toIntOrNull()
+                file.extension=="png" && x!=null && y!=null && region.contains(z,x,y)
+            }
+        }
+    }
+    fun verify(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int,miles:Int,coverage:(String)->Unit){
         scope.launch {
             try{
-                val bands=plan(lat,lon,world,w,h,low,high)
+                val bands=plan(lat,lon,world,w,h,low,high,miles)
                 val total=bands.sumOf {it.count}
                 var saved=0L;var bytes=0L
                 for(file in savedTiles(bands)){
@@ -42,16 +91,16 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
                     val size=file.length()
                     if(size>0){saved++;bytes+=size}
                 }
-                report("Saved coverage: $saved / $total tiles, $bytes bytes on device.")
-            }catch(e:Exception){report("Coverage check: "+e.message)}
+                coverage("Saved coverage: $saved / $total tiles, $bytes bytes on device.")
+            }catch(e:Exception){coverage("Coverage check: "+e.message)}
         }
     }
-    @Synchronized fun start(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int) {
-        if(job?.isCompleted==false){report("A download is already in progress.");return}
+    @Synchronized fun start(lat:Double,lon:Double,world:Double,w:Int,h:Int,low:Int,high:Int,miles:Int):Boolean {
+        if(job?.isCompleted==false)return false
         job=scope.launch {
             var done=0L
             try {
-                val bands=plan(lat,lon,world,w,h,low,high)
+                val bands=plan(lat,lon,world,w,h,low,high,miles)
                 val total=bands.sumOf {it.count}
                 require(total>0 && (unlimited() || total<=2500)) {"Choose a smaller area or fewer zoom levels (limit 2,500 tiles)."}
                 report("Downloading 0 / $total")
@@ -67,6 +116,7 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
             }catch(e:CancellationException){report("Canceled. Completed tiles are available offline.");throw e}
              catch(e:Exception){report("Stopped after $done tiles: "+e.message+". Download again to resume.")}
         }
+        return true
     }
     @Synchronized fun remove(encoded:String,others:String,removed:(String)->Unit){
         if(job?.isCompleted==false){report("Finish the current map operation first.");return}
@@ -75,16 +125,16 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
                 fun bandsFor(area:org.json.JSONObject):List<TileBand>{
                     val center=area.getJSONObject("center")
                     val lat=center.getDouble("lat");val lon=center.getDouble("lon")
-                    val bands=plan(lat,lon,area.getDouble("scale")*360,area.getInt("w"),area.getInt("h"),area.getInt("low"),area.getInt("high"))
+                    val bands=plan(lat,lon,area.getDouble("scale")*360,area.getInt("w"),area.getInt("h"),area.getInt("low"),area.getInt("high"),area.optInt("miles",0))
                     return bands
                 }
                 val target=org.json.JSONObject(encoded)
                 val keep=org.json.JSONArray(others)
-                val protected=(0 until keep.length()).flatMap {bandsFor(keep.getJSONObject(it))}
+                val protected=(0 until keep.length()).map {TileRegion(bandsFor(keep.getJSONObject(it)))}
                 for(file in savedTiles(bandsFor(target))){
                     ensureActive()
                     val z=file.parentFile!!.parentFile!!.name.toInt();val x=file.parentFile!!.name.toInt();val y=file.nameWithoutExtension.toInt()
-                    if(protected.any {it.z==z && x in it.x && y in it.y})continue
+                    if(protected.any {it.contains(z,x,y)})continue
                     check(file.delete()){"Unable to remove tile"}
                 }
                 removed(target.getString("name"));report("Area removed. Tiles shared with other named areas were kept.")

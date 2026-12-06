@@ -147,31 +147,47 @@ function route(a,b,network=graph){
  return [[],0];
 }
 function xy(p){return mapView.screen(p);}
-function draw(){if(!roads)return;const ratio=Math.min(3,window.devicePixelRatio||1),w=Math.round(map.clientWidth*ratio),h=Math.round(map.clientHeight*ratio);
+function draw(){if(!roads || !map.clientWidth || !map.clientHeight)return;const ratio=Math.min(3,window.devicePixelRatio||1),w=Math.round(map.clientWidth*ratio),h=Math.round(map.clientHeight*ratio);
  if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,map.clientWidth,map.clientHeight);ctx.font="bold 12px sans-serif";
- const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)drawPoint(name,p);if(el("pos-visible").checked)for(const p of posPoints)drawPoint(p.name,p);fieldMap.paint();}
+ const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)drawPoint(name,p);if(el("pos-visible").checked)for(const p of posPoints)drawPoint(p.name,p);fieldMap.paint();paintDownloadArea();}
 function callsign(id){return el(id).value.trim().toUpperCase();}
-let selectedChat=null, pendingMessage=null;
-function history(){
- const account=callsign("call"),peer=callsign("peer");
- if(selectedChat?.account===account&&selectedChat.peer===peer)return;
- selectedChat={account,peer};
- el("chat-status").textContent="";shownRows=[];el("earlier-chat").hidden=true;el("history").replaceChildren();
- Radio.selectChat(account,peer);
+let selectedChat=null,pendingMessage=null, nextSendRequest=0;
+const chatPage=Date.now().toString(36);
+const chatDrafts=new Map();
+function draftKey({account,peer,group}){return JSON.stringify([account,peer,group]);}
+function rememberDraft(){
+ if(!selectedChat || el("qso-panel").hidden)return;
+ const key=draftKey(selectedChat),body=el("message").value;
+ if(body)chatDrafts.set(key,body);else chatDrafts.delete(key);
 }
-function queueMessage(){
+function restoreDraft(){el("message").value=selectedChat?chatDrafts.get(draftKey(selectedChat))||"":"";}
+function history(){
+ const account=callsign("call"),peer=el("qso-panel").hidden?"":callsign("peer"),group=peer?activeGroup:"";
+ if(selectedChat?.account===account&&selectedChat.peer===peer&&selectedChat.group===group)return;
+ if(selectedChat && selectedChat.account!==account){
+  el("inbox-list").replaceChildren();el("inbox-open").textContent="Messages";el("inbox-open").setAttribute("aria-label","Messages");
+ }
+ selectedChat={account,peer,group};
+ el("chat-status").textContent="";shownRows=[];el("earlier-chat").hidden=true;el("history").replaceChildren();
+ Radio.selectChat(account,peer,group);
+}
+function queueMessage(action=activeGroup?"CQ":""){
+ if(el("qso-panel").hidden || pendingMessage)return;
  history();
- if(pendingMessage)return;
- pendingMessage=true;el("send").disabled=true;el("chat-status").textContent="Saving message…";
- Radio.queueChat(callsign("call"),callsign("peer"),el("message").value);
+ const body=action==="J"||action==="U"?"":el("message").value;
+ pendingMessage={...selectedChat,body,action,request:chatPage+"-"+(++nextSendRequest)};
+ el("send").disabled=true;el("chat-status").textContent="";
+ Radio.queueChat(pendingMessage.account,pendingMessage.peer,body,pendingMessage.group,action,pendingMessage.request);
 }
 function receive(type,data){
+ if(type==="tileEstimate"){showEstimate(JSON.parse(data));return;}
  if(typeof updateStrip==="function")updateStrip(type,data);
  if(type==="inbox"){showInbox(JSON.parse(data));return;}
- if(type==="openQso"){const [account,peer]=JSON.parse(data);if(account===callsign("call"))openChat(peer);return;}
- if(type==="beaconResult"){el("beacon-state").textContent=data;return;}
+ if(type==="openQso"){const [account,peer,group]=JSON.parse(data);if(account===callsign("call"))openChat(peer,group);return;}
+ if(type==="beaconResult"){el("beacon-state").textContent=data||"No beacon sent yet";return;}
  if(type==="areaRemoved"){atlas.removed(data);return;}
+ if(type==="coverageStatus"){atlas.coverageResult(JSON.parse(data));return;}
  if(type==="downloadStatus"){atlas.downloaded(data);el("download-state").textContent=data;if(!data.startsWith("Downloading"))mapView.refreshOffline();return;}
  if(type==="locationResults"){receiveLocationResults(JSON.parse(data));return;}
  if(type==="positions"){setPositions(data,true);return;}
@@ -192,19 +208,31 @@ function receive(type,data){
  }
  if(type==="tncDeviceError"){const {kind,message}=JSON.parse(data);if(kind===el("tnc-kind").value)el("tnc-devices-status").textContent=message;return;}
 
- if(type==="chatError"||type==="queued"){pendingMessage=null;el("send").disabled=false;}
- if(type==="status"||type==="chatError"){el(type==="status"?"status":"chat-status").textContent=data;return;}
+ if(type==="status"){el("status").textContent=data;return;}
+ if(type==="chatSendError"){
+  const {request,message}=JSON.parse(data);
+  if(pendingMessage?.request!==request)return;
+  const sameThread=selectedChat && draftKey(selectedChat)===draftKey(pendingMessage);
+  pendingMessage=null;el("send").disabled=false;
+  if(sameThread && !el("qso-panel").hidden)el("chat-status").textContent=message;
+  else showStripNotice("chatSendError",message);
+  return;
+ }
  if(type==="queued"){
   const entry=JSON.parse(data);
-  if(callsign("call")===entry.account&&callsign("peer")===entry.peer&&el("message").value===entry.body){
-   el("message").value="";
-   el("chat-status").textContent="Message queued";
+  if(pendingMessage?.request===entry.request){
+   pendingMessage=null;el("send").disabled=false;
+   if(entry.action===""||entry.action==="CQ"){
+    const key=draftKey(entry);
+    if(chatDrafts.get(key)===entry.body)chatDrafts.delete(key);
+    if(!el("qso-panel").hidden && draftKey(selectedChat)===key && el("message").value===entry.body)el("message").value="";
+   }
   }
   return;
  }
  if(type==="history"){
-  const {account,peer,rows,earlier}=JSON.parse(data);
-  if(account!==callsign("call")||peer!==callsign("peer"))return;
+  const {account,peer,group,rows,earlier}=JSON.parse(data);
+  if(!selectedChat || draftKey(selectedChat)!==draftKey({account,peer,group}))return;
   const list=el("history"),previous=list.scrollHeight,offset=list.scrollTop;
   const pinned=!shownRows.length || previous-offset-list.clientHeight<12;
   const prepended=shownRows.length && rows.length && rows[0].id<shownRows[0].id;
@@ -213,34 +241,41 @@ function receive(type,data){
    const p=document.createElement("p");
    p.dataset.status=row.status;p.dataset.id=row.id;p.dataset.unread=row.unread;
    p.className=row.outgoing?"sent":"received";
-   const meta=document.createElement("small");meta.textContent=[row.outgoing?"You":peer,new Date(row.time).toLocaleString(),row.outgoing?row.status.toLowerCase().replace(/_/g," "):""].filter(Boolean).join(" · ");
+   const meta=document.createElement("small");meta.textContent=[row.outgoing?"You":row.sender||peer,new Date(row.time).toLocaleString(),row.outgoing?row.status.toLowerCase().replace(/_/g," "):""].filter(Boolean).join(" · ");
    p.append(document.createTextNode(row.body),meta);
    return p;
   });
-  el("history").replaceChildren(...entries);shownRows=rows;list.scrollTop=prepended?offset+list.scrollHeight-previous:pinned?list.scrollHeight:offset;requestAnimationFrame(markVisibleChat);
+  el("history").replaceChildren(...(entries.length?entries:peer?[Object.assign(document.createElement("div"),{className:"chat-empty",textContent:"No messages in this conversation yet."})]:[]));shownRows=rows;list.scrollTop=prepended?offset+list.scrollHeight-previous:pinned?list.scrollHeight:offset;requestAnimationFrame(markVisibleChat);
   return;
  }
- if(type==="mapLocation"){fix=JSON.parse(data);if(atlas.resultFix()){draw();return;}if(coRequest){coRequest=false;updateFollow();}else center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
- if(type==="mapLocationError"){coRequest=false;if(data.includes("Allow location"))clearInterval(coTimer);atlas.fixError(data);el("gps-state").textContent=data;return;}
+ if(type==="mapLocation"){
+  fix=JSON.parse(data);const requestedForCoFollow=coRequest;coRequest=false;
+  if(atlas.resultFix()){draw();return;}
+  if(followCall){updateFollow();setCameraFeedback(el("follow-state").textContent,"follow");}
+  else if(!requestedForCoFollow){center=fix;setCameraFeedback("Centered on your location","center");}
+  draw();return;
+ }
+ if(type==="mapLocationError"){coRequest=false;if(data.includes("Allow location"))clearInterval(coTimer);atlas.fixError(data);setCameraFeedback(data,"error");return;}
  if(type==="gps"){fix=JSON.parse(data);if(!el("station-menu").hidden)stationDetails();if(followCall)updateFollow();else if(el("follow").checked)center=fix;atlas.update();draw();return;}
  if(type==="regionReady"){loadImportedRegion();return;}
  if(type==="stations"){
-  const picker=el("stations"),previous=picker.value;
   stations=new Map(JSON.parse(data).map(point=>[point.name,point]));
-  picker.replaceChildren(...Array.from(stations.keys(),name=>new Option(name)));
-  if(stations.has(previous))picker.value=previous;if(!el("station-menu").hidden)stationDetails();updateFollow();
+  atlas.renderStations();if(!el("station-menu").hidden)stationDetails();updateFollow();
   draw();
  }
 }
 el("query").oninput=search;el("query").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();findLocation();}};
 el("find-location").onclick=findLocation;el("places").onchange=showLocationPreview;
+el("location-service").oninput=()=>{el("location-service-status").textContent="";};
 el("location-service").value=Radio.locationSearchUrl();el("save-location-service").onclick=()=>{
  const error=Radio.setLocationSearchUrl(el("location-service").value);el("location-service-status").textContent=error||"Search service saved.";
 };el("importer").onclick=()=>Radio.region();mapView.install();installFieldTools();
-el("my-location").onclick=()=>{stopFollowing();coRequest=false;el("gps-state").textContent="Getting your location…";Radio.locateMap();};
+el("my-location").onclick=()=>{stopFollowing();coRequest=false;setCameraFeedback("Getting your location…","request");Radio.locateMap();};
 el("connect").onclick=()=>{if(!["host","port","pass"].every(id=>el(id).reportValidity())||!saveCall())return;for(const id of ["host","port","pass"])Radio.save("is-"+id,el(id).value);Radio.save("is-account",callsign("call"));el("status").textContent="Connecting…";Radio.connect(el("host").value,+el("port").value,callsign("call"),el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
-el("locate").onclick=()=>{const id=el("stations").value;if(!stations.has(id))return;stopFollowing();el("follow").checked=false;center=stations.get(id);el("peer").value=id;draw();history();};
-el("send").onclick=queueMessage;el("peer").oninput=history;el("call").oninput=history;el("call").value=Radio.read("call")||localStorage.call||"";Radio.importChats(localStorage.chats||"",localStorage.outbox||"");history();window.onresize=draw;loadRegion(localStorage.region||Radio.sample());
+el("message").oninput=()=>{el("chat-status").textContent="";};
+el("chat-compose").onsubmit=event=>{event.preventDefault();queueMessage();};
+el("peer").oninput=()=>el("peer").setCustomValidity("");
+el("call").oninput=()=>{rememberDraft();history();restoreDraft();};el("call").value=Radio.read("call")||localStorage.call||"";Radio.importChats(localStorage.chats||"",localStorage.outbox||"");history();window.onresize=draw;loadRegion(localStorage.region||Radio.sample());
 let openingRegion=false;
 async function loadImportedRegion(){
  if(openingRegion)return;
@@ -356,11 +391,12 @@ function keyboardAction(id,hint,action){
   event.preventDefault();action();
  });
 }
-for(const [id,next] of [["host","port"],["port","pass"],["peer","message"],["source-name","source-template"],["source-template","source-credit"],["tnc-host","tnc-port"],["group-name","group-text"],["zoom-low","zoom-high"],["zoom-high","area-name"]])
+for(const [id,next] of [["host","port"],["port","pass"],["source-name","source-template"],["source-template","source-credit"],["tnc-host","tnc-port"],["zoom-low","zoom-high"],["zoom-high","area-name"]])
  keyboardAction(id,"next",()=>{if(el(id).reportValidity())el(next).focus()});
 for(const [id,button] of [["call","save-call"],["pass","connect"],["message","send"],["location-service","save-location-service"],["source-credit","source-save"]])
  keyboardAction(id,id==="message"?"send":"done",()=>el(button).click());
 
+el("tnc-panel").addEventListener("input",()=>{el("tnc-save-status").textContent="";});
 el("save-tnc-fields").onclick=()=>{
  const fields=tncSettings.map(el);
  if(!fields.filter(field=>field.getClientRects().length).every(field=>field.reportValidity()))return;
@@ -373,4 +409,3 @@ for(const id of ["tnc-port","tnc-channel","tnc-path"])
 keyboardAction("area-name","done",()=>{
  el("area-name").blur();estimateDownload();el("download-start").focus();
 });
-keyboardAction("group-text","send",()=>document.querySelector('[data-group="CQ"]').click());
