@@ -44,6 +44,59 @@ public class Main extends Activity {
     private boolean voiceReady;
     private RadioApplication session;
     private final java.util.function.BiConsumer<String,String> screen=this::event;
+    @JavascriptInterface public String visibleTiles(double lat,double lon,double world,int width,int height,int level){
+        return VisibleMapTiles.INSTANCE.ordered(lat,lon,world,width,height,level);
+    }
+    private static final int MAP_PERMISSION=12;
+    private final android.os.Handler mapHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private android.location.LocationListener mapListener;
+    private final Runnable mapTimeout=()->finishMapLocation(null,"No location fix yet. Check device location and try again.");
+
+    private boolean locationAllowed(String permission){
+        return checkSelfPermission(permission)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    @JavascriptInterface public void locateMap(){runOnUiThread(()->{
+        if(!locationAllowed(android.Manifest.permission.ACCESS_COARSE_LOCATION)){
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},MAP_PERMISSION);
+        }else requestMapLocation();
+    });}
+    private void cancelMapLocation(){
+        mapHandler.removeCallbacks(mapTimeout);
+        if(mapListener!=null){
+            getSystemService(android.location.LocationManager.class).removeUpdates(mapListener);
+            mapListener=null;
+        }
+    }
+    private void finishMapLocation(android.location.Location location,String error){
+        cancelMapLocation();
+        if(location==null)event("mapLocationError",error);
+        else event("mapLocation","{\"lat\":"+location.getLatitude()+",\"lon\":"+location.getLongitude()+"}");
+    }
+    private void requestMapLocation(){
+        cancelMapLocation();
+        android.location.LocationManager manager=getSystemService(android.location.LocationManager.class);
+        mapListener=new android.location.LocationListener(){
+            public void onLocationChanged(android.location.Location p){if(mapListener==this)finishMapLocation(p,null);}
+            public void onStatusChanged(String p,int status,Bundle extras){}
+            public void onProviderDisabled(String p){}
+            public void onProviderEnabled(String p){}
+        };
+        boolean waiting=false;
+        for(String provider:new String[]{android.location.LocationManager.GPS_PROVIDER,android.location.LocationManager.NETWORK_PROVIDER}){
+            if(provider.equals(android.location.LocationManager.GPS_PROVIDER)&&!locationAllowed(android.Manifest.permission.ACCESS_FINE_LOCATION))continue;
+            try{
+                if(!manager.isProviderEnabled(provider))continue;
+                android.location.Location cached=manager.getLastKnownLocation(provider);
+                if(cached!=null && android.os.SystemClock.elapsedRealtimeNanos()-cached.getElapsedRealtimeNanos()<30_000_000_000L){
+                    finishMapLocation(cached,null);return;
+                }
+                manager.requestSingleUpdate(provider,mapListener,getMainLooper());waiting=true;
+            }catch(IllegalArgumentException | SecurityException unavailable){ /* Try the next available provider. */ }
+        }
+        if(waiting)mapHandler.postDelayed(mapTimeout,30000);
+        else finishMapLocation(null,"Enable device location to center the map.");
+    }
+
     @JavascriptInterface public void track(){runOnUiThread(()->{
         if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},9);return;}
         TrackingService.command(this,TrackingService.GPS_ON);
@@ -60,6 +113,7 @@ public class Main extends Activity {
     }
     @JavascriptInterface public void stopTracking(){runOnUiThread(()->TrackingService.command(this,TrackingService.GPS_OFF));}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){super.onRequestPermissionsResult(code,names,results);if(code==9&&checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED)track();
+        if(code==MAP_PERMISSION){if(locationAllowed(android.Manifest.permission.ACCESS_COARSE_LOCATION))requestMapLocation();else event("mapLocationError","Allow location access to center the map.");}
         if (code == BLUETOOTH_TNC_PERMISSION && pendingTncDiscovery != null) {
             String kind = pendingTncDiscovery;
             pendingTncDiscovery = null;
@@ -127,6 +181,7 @@ public class Main extends Activity {
         view.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setDomStorageEnabled(true);
+        view.getSettings().setUserAgentString(view.getSettings().getUserAgentString()+" APRSERJa/"+BuildConfig.VERSION_NAME+" (github.com/kj4dxk/APRSERJa)");
         view.setWebViewClient(new WebViewClient(){
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
             public void onPageFinished(WebView v,String url){if(!isDestroyed()) session.attach(screen);}
@@ -245,5 +300,5 @@ public class Main extends Activity {
         TrackingService.command(this,TrackingService.RADIO_OFF);
     });}
     @JavascriptInterface public void connect(String host,int port,String call,String pass,double lat,double lon){aprs.connect(host,port,call,pass,lat,lon);}
-    protected void onDestroy(){locationSearch.shutdownNow();session.detach(screen);tts.shutdown();super.onDestroy();}
+    protected void onDestroy(){cancelMapLocation();locationSearch.shutdownNow();session.detach(screen);tts.shutdown();super.onDestroy();}
 }

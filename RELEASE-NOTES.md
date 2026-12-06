@@ -1,25 +1,7 @@
-# APRSERJa 2026.12.05.0050
+# APRSERJa 2026.12.06.0904
 
-The location and directions input now accepts complete addresses, decimal coordinates,
-degrees/minutes/seconds, APRS coordinates, Google Maps links and full or short Plus Codes.
-Results show normalized coordinates before they are used for walking or driving directions.
-Ambiguous matches require a selection, and editing the input clears the previous destination.
+Pinch to zoom and drag to explore. Select **My location** to center once using Android location, without starting background GPS, GPX recording, or beaconing. **Start GPS** and **Follow GPS** remain available for continuous operation.
 
-Coordinates and full Plus Codes work offline. Short codes use GPS or the map center unless
-a locality is included. Submit **Find location** or press Enter to look up an address,
-locality or shared Google Maps link online. The HTTPS Photon search endpoint is configurable
-under **Online place search service**. Routing uses the loaded OpenStreetMap region and
-requires connected roads near both endpoints. Search progress and errors appear in the app.
+**Online map tiles** loads ready-rendered OpenStreetMap tiles for the visible area. Bundled or imported OSM roads, saved POS locations, APRS stations, GPS and routes are drawn on the device. Turn off online tiles for local-only mapping. Offline routing requires an extract covering the route.
 
-This version also includes local POS overlays and the shared APRS core changes already on main.
-
-Validation: 16 Android JVM tests passed, including live postal-address and shared-link
-lookups; the search-state and OSM routing integration checks passed; debug and release APK
-builds and Android lint passed. The Android emulator previously confirmed coordinate
-normalization and setting a route origin.
-
-## Publication status
-
-The release APK must be signed with the original APRSERJa release key before publication.
-An unsigned APK cannot update an existing installation. Do not uninstall the existing app
-to work around a signature mismatch. Keep this release as a draft until signing is restored.
+Android now uses the shared core’s visible-area tile planning and center-first spiral ordering. The core update also decodes raw APRS NMEA position reports and keeps separate station SSIDs.

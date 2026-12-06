@@ -1,6 +1,6 @@
 if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...children){while(this.firstChild)this.removeChild(this.firstChild);for(const child of children)this.appendChild(typeof child==='string'?document.createTextNode(child):child);};
 const el=id=>document.getElementById(id), map=el("map"), ctx=map.getContext("2d");
-let nodes,roads,places,graph,origin,path=[],center,scale,stations=new Map(),posPoints=[],drag;
+let nodes,roads,places,graph,origin,path=[],center,scale,stations=new Map(),posPoints=[];
 const symbolImages=new Map();
 function drawPoint(name,p){
  const [x,y]=xy(p);if(x< -50||y< -50||x>map.width+50||y>map.height+50)return;
@@ -53,6 +53,7 @@ if(walk){for(const [s,d] of [[a,b],[b,a]]){if(!edges.has(s))edges.set(s,[]);edge
  const bounds=doc.querySelector("bounds");
  center=bounds?{lat:(+bounds.getAttribute("minlat")+ +bounds.getAttribute("maxlat"))/2,lon:(+bounds.getAttribute("minlon")+ +bounds.getAttribute("maxlon"))/2}:ways[0][0];
  scale=bounds?Math.min(120000,0.9*map.clientWidth/Math.max(.001,+bounds.getAttribute("maxlon")- +bounds.getAttribute("minlon"))):80000;
+ scale=Math.max(256/360,scale);
  el("directions").textContent="Choose a starting address.";search();draw();
 }
 let locationResults=[],locationRequest=0,locationQuery="",locationBusy=false;
@@ -145,8 +146,8 @@ function route(a,b,network=graph){
  }
  return [[],0];
 }
-function xy(p){return [map.width/2+(p.lon-center.lon)*scale,map.height/2-(p.lat-center.lat)*scale/Math.cos(center.lat*Math.PI/180)];}
-function draw(){if(!roads)return;map.width=map.clientWidth;map.height=map.clientHeight;function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();if(fix){const [x,y]=xy(fix);ctx.fillStyle="#005db8";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText("GPS",x+8,y);}for(const [name,p] of stations)drawPoint(name,p);for(const p of posPoints)drawPoint(p.name,p);}
+function xy(p){return mapView.screen(p);}
+function draw(){if(!roads)return;map.width=map.clientWidth;map.height=map.clientHeight;mapView.tiles();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();if(fix){const [x,y]=xy(fix);ctx.fillStyle="#005db8";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText("GPS",x+8,y);}for(const [name,p] of stations)drawPoint(name,p);for(const p of posPoints)drawPoint(p.name,p);}
 function callsign(id){return el(id).value.trim().toUpperCase();}
 let selectedChat=null;
 function history(){
@@ -200,6 +201,8 @@ function receive(type,data){
   el("history").replaceChildren(...entries);
   return;
  }
+ if(type==="mapLocation"){fix=JSON.parse(data);center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
+ if(type==="mapLocationError"){el("gps-state").textContent=data;return;}
  if(type==="gps"){fix=JSON.parse(data);if(el("follow").checked)center=fix;checkRouteProgress();if(cues.length&&km(fix,cues[0].point)<.055)Radio.speak(cues.shift().text);draw();return;}
  if(type==="regionReady"){loadImportedRegion();return;}
  if(type==="stations"){
@@ -216,8 +219,8 @@ el("query").oninput=search;el("query").onkeydown=e=>{if(e.key==="Enter"){e.preve
 el("find-location").onclick=findLocation;el("places").onchange=showLocationPreview;
 el("location-service").value=Radio.locationSearchUrl();el("save-location-service").onclick=()=>{
  const error=Radio.setLocationSearchUrl(el("location-service").value);el("location-service-status").textContent=error||"Search service saved.";
-};el("importer").onclick=()=>Radio.region();el("zin").onclick=()=>{scale*=1.5;draw();};el("zout").onclick=()=>{scale/=1.5;draw();};
-map.onpointerdown=e=>{drag=[e.clientX,e.clientY];map.setPointerCapture(e.pointerId);};map.onpointermove=e=>{if(!drag)return;center={lon:center.lon-(e.clientX-drag[0])/scale,lat:center.lat+(e.clientY-drag[1])*Math.cos(center.lat*Math.PI/180)/scale};drag=[e.clientX,e.clientY];draw();};map.onpointerup=map.onpointercancel=()=>drag=null;
+};el("importer").onclick=()=>Radio.region();mapView.install();
+el("my-location").onclick=()=>{el("gps-state").textContent="Getting your location…";Radio.locateMap();};
 el("connect").onclick=()=>{const account=callsign("call");Radio.save("call",account);el("call").value=account;history();Radio.connect(el("host").value,+el("port").value,account,el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
 el("locate").onclick=()=>{const id=el("stations").value;if(!stations.has(id))return;center=stations.get(id);el("peer").value=id;draw();history();};
 el("send").onclick=queueMessage;el("peer").oninput=history;el("call").oninput=history;el("call").value=Radio.read("call")||localStorage.call||"";Radio.importChats(localStorage.chats||"",localStorage.outbox||"");history();window.onresize=draw;loadRegion(localStorage.region||Radio.sample());
