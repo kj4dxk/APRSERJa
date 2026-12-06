@@ -183,7 +183,7 @@ const atlas=(()=>{
  }
  function install(){
   document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{document.activeElement?.blur();show(b.dataset.nav);});
-  el("status-button").onclick=()=>show("tools");el("dismiss").onclick=closePanel;
+  el("dismiss").onclick=closePanel;
   el("offline-open").onclick=()=>{show("offline");el("offline-panel").open=true;};
   el("download-start").onclick=download;el("sheet").addEventListener("scroll",markVisibleChat,{passive:true});
   el("density").value=labels;el("density").onchange=()=>{labels=el("density").value;localStorage.mapLabels=labels;draw();};

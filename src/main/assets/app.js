@@ -178,7 +178,7 @@ function receive(type,data){
  if(type==="positionsStatus"){el('pos-description').textContent=data;return;}
  if(type==="setupReading"){el("setupReading").textContent+=" · "+data;return;}
  if(type==="networkTnc"){const [name,host,port]=JSON.parse(data),b=document.createElement("button");b.textContent=name+" · "+host+" · "+port;b.onclick=()=>{el("tnc-kind").value="tcp";el("tnc-protocol").value="KISS";showTncFields();el("tnc-host").value=host;el("tnc-port").value=port;};el("found").append(b);return;}
- if(type==="tncStatus"){el("status-button").textContent=data.includes("transmit enabled")?"RF · TX":data.includes("receive only")?"RF · RX":"Radio";el("radio-state").textContent=el("tnc-status").textContent=data;return;}
+ if(type==="tncStatus"){el("radio-state").textContent=el("tnc-status").textContent=data;return;}
  if(type==="tracking"){el("tracking-state").textContent=data==="on"?"GPS tracking":"GPS off";el("gps").textContent=data==="on"?"Stop GPS":"Start GPS";return;}
  if(type==="diagnostic"){el("diagnostic").textContent=data;return;}
  if(type==="tncDevices"){
