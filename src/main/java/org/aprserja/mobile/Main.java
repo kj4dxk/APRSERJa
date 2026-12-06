@@ -47,6 +47,29 @@ public class Main extends Activity {
     @JavascriptInterface public String visibleTiles(double lat,double lon,double world,int width,int height,int level){
         return VisibleMapTiles.INSTANCE.ordered(lat,lon,world,width,height,level);
     }
+    @JavascriptInterface public long tileCount(double lat,double lon,double world,int w,int h,int low,int high){return session.maps.count(lat,lon,world,w,h,low,high);}
+    @JavascriptInterface public void downloadTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.start(lat,lon,world,w,h,low,high);}
+    @JavascriptInterface public void verifyTiles(double lat,double lon,double world,int w,int h,int low,int high){session.maps.verify(lat,lon,world,w,h,low,high);}
+    @JavascriptInterface public void cancelTiles(){session.maps.cancel();}
+    @JavascriptInterface public void beaconNow(){aprs.beaconNow();}
+    @JavascriptInterface public void displayed(String account,String peer,String ids){aprs.displayed(account,peer,ids);}
+    @JavascriptInterface public String groupCommand(String action,String name,String text){
+        try{return org.aprsfoundation.core.AprsServices.INSTANCE.group(action,name,text);}catch(IllegalArgumentException invalid){return "";}
+    }
+    @JavascriptInterface public void qsoNotifications(){runOnUiThread(()->{
+        if(android.os.Build.VERSION.SDK_INT>=33 && !locationAllowed(android.Manifest.permission.POST_NOTIFICATIONS))
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},13);
+        else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
+    });}
+    private boolean pageReady;
+    private void openPendingQso(){
+        Intent intent=getIntent();
+        if(!pageReady || !intent.hasExtra("qsoPeer"))return;
+        String peer=intent.getStringExtra("qsoPeer"),account=intent.getStringExtra("qsoAccount");
+        intent.removeExtra("qsoPeer");intent.removeExtra("qsoAccount");
+        if(peer!=null && account!=null)event("openQso",new org.json.JSONArray().put(account).put(peer).toString());
+    }
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);openPendingQso();}
     private static final int MAP_PERMISSION=12;
     private final android.os.Handler mapHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private android.location.LocationListener mapListener;
@@ -184,8 +207,10 @@ public class Main extends Activity {
         view.getSettings().setUserAgentString(view.getSettings().getUserAgentString()+" APRSERJa/"+BuildConfig.VERSION_NAME+" (github.com/kj4dxk/APRSERJa)");
         view.setWebViewClient(new WebViewClient(){
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
-            public void onPageFinished(WebView v,String url){if(!isDestroyed()) session.attach(screen);}
+            public void onPageFinished(WebView v,String url){if(!isDestroyed()){pageReady=true;session.attach(screen);openPendingQso();}}
             public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request) {
+                WebResourceResponse offline=session.maps.response(request.getUrl());
+                if(offline!=null)return offline;
                 if(!REGION_URL.equals(request.getUrl().toString())) return null;
                 java.util.Map<String,String> headers=java.util.Collections.singletonMap("Access-Control-Allow-Origin","*");
                 try {

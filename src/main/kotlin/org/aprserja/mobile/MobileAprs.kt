@@ -60,10 +60,23 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             combine(store.revision, conversation) { _, selected -> selected }.collectLatest { selected ->
                 saved("Unable to read chat history") {
                     migration.await()
+                    val all = store.rows(selected.account)
+                    val inbox = JSONArray()
+                    for ((peer,messages) in all.groupBy {it.peer}.entries.sortedByDescending {it.value.last().time}) {
+                        val last=messages.last()
+                        inbox.put(JSONObject().put("peer",peer).put("body",last.body).put("status",last.status)
+                            .put("unread",messages.count {it.unread}).put("time",last.time))
+                    }
+                    event("inbox",JSONObject().put("account",selected.account).put("items",inbox).toString())
+                    val newest=all.lastOrNull {it.unread}
+                    if(newest!=null && newest.id>preferences.getLong("notified-"+selected.account,0)){
+                        preferences.edit().putLong("notified-"+selected.account,newest.id).apply()
+                        event("incomingQso",JSONObject().put("account",selected.account).put("peer",newest.peer).toString())
+                    }
                     val rows = JSONArray()
-                    for (row in store.rows(selected.account, selected.peer).takeLast(35)) {
+                    for (row in all.filter {it.peer==selected.peer}.takeLast(35)) {
                         rows.put(JSONObject().put("body", row.body).put("outgoing", row.outgoing)
-                            .put("status", row.status))
+                            .put("status", row.status).put("id",row.id).put("unread",row.unread))
                     }
                     event("history", JSONObject().put("account", selected.account).put("peer", selected.peer)
                         .put("rows", rows).toString())
@@ -83,6 +96,13 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             }
             migration.complete(Unit)
         }
+    }
+
+    fun displayed(account:String,peer:String,ids:String) {
+        val selected=Conversation(account,peer)
+        scope.launch {if(conversation.value==selected)saved("Unable to mark messages read"){
+            store.markDisplayed(account,peer,ids.split(',').take(35).mapNotNull {it.toLongOrNull()})
+        }}
     }
 
     fun select(account: String, peer: String) {
@@ -228,7 +248,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         val points = JSONArray()
         for (station in stations) {
             points.put(JSONObject().put("name", station.callsign)
-                .put("lat", station.latitude).put("lon", station.longitude)
+                .put("heard",station.heardAtMillis).put("comment",station.comment).put("lat", station.latitude).put("lon", station.longitude)
                 .put("table",station.symbolTable.toString()).put("symbol",station.symbol.toString()))
         }
         event("stations", points.toString())
@@ -241,13 +261,16 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     private val recorder = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var track: java.io.File? = null
 
+    private var latestFix:BeaconPosition?=null
     fun position(location: android.location.Location) {
         val now = System.currentTimeMillis()
-        if (!location.hasAccuracy() || location.accuracy !in 0f..100f || now-location.time !in 0..30000) return
-        val p = BeaconPosition(AprsFix(location.latitude, location.longitude, location.time, location.accuracy.toDouble()),
+        val ageMillis=(android.os.SystemClock.elapsedRealtimeNanos()-location.elapsedRealtimeNanos)/1_000_000
+        if (!location.hasAccuracy() || location.accuracy !in 0f..100f || ageMillis !in 0..30000) return
+        val p = BeaconPosition(AprsFix(location.latitude, location.longitude, now-ageMillis, location.accuracy.toDouble()),
             location.speed.takeIf { location.hasSpeed() }?.times(1.94384449),
             location.bearing.takeIf { location.hasBearing() }?.toDouble(),
             location.altitude.takeIf { location.hasAltitude() })
+        latestFix=p
         if (preferences.getString("gpx", "on") == "on") {
             val file = track ?: java.io.File(directory, "APRSERJa-" + now + ".gpx").also { track = it }
             recorder.execute {
@@ -268,14 +291,37 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         val link = tnc ?: return
         if (selected !in listOf("genius", "smart") || !link.canSend() || sending?.isActive == true) return
         val decision = policy.evaluate(p, now, true) ?: return
+        sendBeacon(link,p,now,decision.reason)
+    }
+
+    fun beaconNow(){
+        scope.launch {
+            val now=System.currentTimeMillis()
+            val p=latestFix
+            val link=tnc
+            when {
+                link==null || !link.canSend()->event("beaconResult","Connect a transmit-enabled RF port.")
+                p==null || now-p.fix.timeMillis !in 0..30000->event("beaconResult","Start GPS and wait for a fresh, accurate fix.")
+                sending?.isActive==true->event("beaconResult","A beacon write is already in progress.")
+                else->{
+                    val decision=policy.evaluate(p,now,true,forced=true)
+                    if(decision!=null)sendBeacon(link,p,now,decision.reason)
+                    else event("beaconResult","Wait two seconds between beacon writes.")
+                }
+            }
+        }
+    }
+
+    private fun sendBeacon(link:TncLink,p:BeaconPosition,now:Long,reason:String){
         val activePolicy = policy
         sending = scope.launch {
             try {
                 link.beacon(p)
                 activePolicy.sent(p, now)
-                event("diagnostic", link.diagnostics() + " · Beacon: " + decision.reason)
+                event("beaconResult","RF host write succeeded · "+reason+" · "+java.text.DateFormat.getTimeInstance().format(java.util.Date(now)))
+                event("diagnostic",link.diagnostics())
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { event("diagnostic", "Beacon write failed: " + e.message) }
+            catch (e: Exception) { event("beaconResult", "Beacon write failed: " + e.message) }
         }
     }
 

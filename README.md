@@ -42,6 +42,20 @@ Decimal degrees, degrees/minutes/seconds, APRS coordinates and full Plus Codes r
 
 Driving uses shortest distance, road access tags and directed road segments. Driving honors ordinary node-based turn restrictions and recalculates the route after sustained GPS deviation. Restrictions that pass through another way, conditional access, lane guidance, and live traffic remain outside this preview. Check road signs and local rules.
 
+### Station actions and conversations
+
+Tap a station symbol or its callsign. When labels overlap, choose the callsign in the menu. **Follow** keeps that station centered and draws its new positions as a trail. **Co-follow with me** keeps both positions in view, adjusting zoom as either station moves. It can request Android location without starting beaconing. Drag the map or choose **Stop following** to browse again. **Message** opens the selected callsign’s conversation.
+
+**QSO inbox** lists conversations for your callsign, newest first, with unread counts, previews and delivery state. Open a conversation to read or reply. Under **Conversations**, enable Android message notifications or use the ANSRVR controls to join, leave or send to a group.
+
+The map shows GPS tracking, RF connection and transmit permission, and the latest beacon result. **Beacon now** uses a fresh, accurate tracking fix and the connected transmit-enabled TNC. Start GPS first. A successful host write means the app wrote to the TNC. A numbered message acknowledgment is separate evidence of a round trip.
+
+### Download a map for offline use
+
+Frame the area by panning and zooming, open **Download offline map**, and choose the lowest and highest zoom levels. Review the tile count and approximate size, then tap **Download this area**. Android requests tiles center-first from the project raster server and saves them in app storage. Each selection supports up to 2,500 tiles. Canceling keeps completed tiles. Downloading the same selection again skips saved tiles.
+
+Use **Check saved coverage** for an exact saved count and byte total for the current area and zoom range. Turn off **Online map tiles** to check the saved map at the intended zoom before departure. The saved imagery and the regional .osm road data for offline directions are separate downloads.
+
 ## Build and test
 
 Clone with `--recurse-submodules` or run `git submodule update --init`. Use JDK 17, Android SDK 36 and the included Gradle wrapper. Run `./gradlew assembleDebug assembleRelease bundleRelease`. For a release, set version.txt to a new America/New_York timestamp in YYYY.MM.DD.HHmm format and use the same Git tag. The public APK uses a release signing key.

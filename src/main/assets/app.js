@@ -147,7 +147,7 @@ function route(a,b,network=graph){
  return [[],0];
 }
 function xy(p){return mapView.screen(p);}
-function draw(){if(!roads)return;map.width=map.clientWidth;map.height=map.clientHeight;mapView.tiles();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();if(fix){const [x,y]=xy(fix);ctx.fillStyle="#005db8";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText("GPS",x+8,y);}for(const [name,p] of stations)drawPoint(name,p);for(const p of posPoints)drawPoint(p.name,p);}
+function draw(){if(!roads)return;map.width=map.clientWidth;map.height=map.clientHeight;mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);if(fix){const [x,y]=xy(fix);ctx.fillStyle="#005db8";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText("GPS",x+8,y);}for(const [name,p] of stations)drawPoint(name,p);for(const p of posPoints)drawPoint(p.name,p);}
 function callsign(id){return el(id).value.trim().toUpperCase();}
 let selectedChat=null;
 function history(){
@@ -162,13 +162,17 @@ function queueMessage(){
  Radio.queueChat(callsign("call"),callsign("peer"),el("message").value);
 }
 function receive(type,data){
+ if(type==="inbox"){showInbox(JSON.parse(data));return;}
+ if(type==="openQso"){const [account,peer]=JSON.parse(data);if(account===callsign("call"))openChat(peer);return;}
+ if(type==="beaconResult"){el("beacon-state").textContent=data;return;}
+ if(type==="downloadStatus"){el("download-state").textContent=data;if(!data.startsWith("Downloading"))mapView.refreshOffline();return;}
  if(type==="locationResults"){receiveLocationResults(JSON.parse(data));return;}
  if(type==="positions"){setPositions(data,true);return;}
  if(type==="positionsStatus"){el('pos-description').textContent=data;return;}
  if(type==="setupReading"){el("setupReading").textContent+=" · "+data;return;}
  if(type==="networkTnc"){const [name,host,port]=JSON.parse(data),b=document.createElement("button");b.textContent=name+" · "+host+" · "+port;b.onclick=()=>{el("tnc-kind").value="tcp";el("tnc-protocol").value="KISS";showTncFields();el("tnc-host").value=host;el("tnc-port").value=port;};el("found").append(b);return;}
- if(type==="tncStatus"){el("tnc-status").textContent=data;return;}
- if(type==="tracking"){el("gps").textContent=data==="on"?"Stop GPS":"Start GPS";return;}
+ if(type==="tncStatus"){el("radio-state").textContent=el("tnc-status").textContent=data;return;}
+ if(type==="tracking"){el("tracking-state").textContent=data==="on"?"GPS tracking":"GPS off";el("gps").textContent=data==="on"?"Stop GPS":"Start GPS";return;}
  if(type==="diagnostic"){el("diagnostic").textContent=data;return;}
  if(type==="tncDevices"){
   const {kind,devices}=JSON.parse(data);
@@ -194,22 +198,22 @@ function receive(type,data){
   if(account!==callsign("call")||peer!==callsign("peer"))return;
   const entries=rows.map(row=>{
    const p=document.createElement("p");
-   p.dataset.status=row.status;
+   p.dataset.status=row.status;p.dataset.id=row.id;p.dataset.unread=row.unread;
    p.textContent=row.outgoing?"You · "+row.body+" ("+row.status.toLowerCase().replace(/_/g," ")+")":peer+" · "+row.body;
    return p;
   });
-  el("history").replaceChildren(...entries);
+  el("history").replaceChildren(...entries);shownRows=rows;requestAnimationFrame(markVisibleChat);
   return;
  }
- if(type==="mapLocation"){fix=JSON.parse(data);center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
+ if(type==="mapLocation"){fix=JSON.parse(data);if(coRequest){coRequest=false;updateFollow();}else center=fix;el("gps-state").textContent="Centered on your location";draw();return;}
  if(type==="mapLocationError"){el("gps-state").textContent=data;return;}
- if(type==="gps"){fix=JSON.parse(data);if(el("follow").checked)center=fix;checkRouteProgress();if(cues.length&&km(fix,cues[0].point)<.055)Radio.speak(cues.shift().text);draw();return;}
+ if(type==="gps"){fix=JSON.parse(data);if(followCall)updateFollow();else if(el("follow").checked)center=fix;checkRouteProgress();if(cues.length&&km(fix,cues[0].point)<.055)Radio.speak(cues.shift().text);draw();return;}
  if(type==="regionReady"){loadImportedRegion();return;}
  if(type==="stations"){
   const picker=el("stations"),previous=picker.value;
   stations=new Map(JSON.parse(data).map(point=>[point.name,point]));
   picker.replaceChildren(...Array.from(stations.keys(),name=>new Option(name)));
-  if(stations.has(previous))picker.value=previous;
+  if(stations.has(previous))picker.value=previous;updateFollow();
   draw();
  }
 }
@@ -219,10 +223,10 @@ el("query").oninput=search;el("query").onkeydown=e=>{if(e.key==="Enter"){e.preve
 el("find-location").onclick=findLocation;el("places").onchange=showLocationPreview;
 el("location-service").value=Radio.locationSearchUrl();el("save-location-service").onclick=()=>{
  const error=Radio.setLocationSearchUrl(el("location-service").value);el("location-service-status").textContent=error||"Search service saved.";
-};el("importer").onclick=()=>Radio.region();mapView.install();
-el("my-location").onclick=()=>{el("gps-state").textContent="Getting your location…";Radio.locateMap();};
+};el("importer").onclick=()=>Radio.region();mapView.install();installFieldTools();
+el("my-location").onclick=()=>{stopFollowing();coRequest=false;el("gps-state").textContent="Getting your location…";Radio.locateMap();};
 el("connect").onclick=()=>{const account=callsign("call");Radio.save("call",account);el("call").value=account;history();Radio.connect(el("host").value,+el("port").value,account,el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
-el("locate").onclick=()=>{const id=el("stations").value;if(!stations.has(id))return;center=stations.get(id);el("peer").value=id;draw();history();};
+el("locate").onclick=()=>{const id=el("stations").value;if(!stations.has(id))return;stopFollowing();el("follow").checked=false;center=stations.get(id);el("peer").value=id;draw();history();};
 el("send").onclick=queueMessage;el("peer").oninput=history;el("call").oninput=history;el("call").value=Radio.read("call")||localStorage.call||"";Radio.importChats(localStorage.chats||"",localStorage.outbox||"");history();window.onresize=draw;loadRegion(localStorage.region||Radio.sample());
 let openingRegion=false;
 async function loadImportedRegion(){

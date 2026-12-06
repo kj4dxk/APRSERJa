@@ -1,0 +1,67 @@
+// Run against the QA package on an emulator. Forward its WebView debugger to port 19321.
+// The local TCP modem never connects to an RF device or to APRS-IS.
+const assert=require("node:assert/strict"),net=require("node:net"),{execFileSync}=require("node:child_process");
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ const [page]=await (await fetch("http://127.0.0.1:19321/json/list")).json();
+ const ws=new WebSocket(page.webSocketDebuggerUrl),pending=new Map();let id=0;
+ ws.onmessage=({data})=>{const m=JSON.parse(data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+ await new Promise(r=>ws.onopen=r);
+ function call(method,params={}){return new Promise(resolve=>{pending.set(++id,resolve);ws.send(JSON.stringify({id,method,params}));});}
+ async function read(expression){const {result,error}=await call("Runtime.evaluate",{expression,returnByValue:true});if(error||result.exceptionDetails)throw Error(JSON.stringify(error||result.exceptionDetails));return result.result.value;}
+ async function until(expr){for(let i=0;i<100;i++){if(await read(expr))return;await wait(200);}throw Error("Timed out "+expr+" "+await read("[el('radio-state').textContent,el('download-state').textContent,el('beacon-state').textContent,el('gps-state').textContent]"));}
+ let socket,wire="";
+ const server=net.createServer(s=>{socket=s;s.on("data",d=>wire+=d.toString());s.on("error",()=>{});});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));const port=server.address().port;
+ const adb=process.env.ADB || process.env.LOCALAPPDATA+"/Android/Sdk/platform-tools/adb.exe";
+ const device=process.env.ANDROID_SERIAL||"emulator-5554";
+ function geo(lat="42.38"){execFileSync(adb,["-s",device,"emu","geo","fix","-71.06",lat]);}
+ const click=id=>read("el("+JSON.stringify(id)+").click()");
+ async function tapStation(){
+  await read("window.scrollTo(0,0)");await wait(150);
+  const p=await read("(()=>{const a=xy(stations.get('N1TEST')),r=map.getBoundingClientRect();return {x:a[0]+r.x+18,y:a[1]+r.y};})()");
+  await call("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[p]});
+  await call("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await until("!el('station-menu').hidden && el('target-call').value==='N1TEST'");
+ }
+ try{
+  await until("typeof center==='object' && map.width>0");
+  await read("el('qso-panel').open=false;el('call').value='N0TEST';el('peer').value='';history();el('tnc-kind').value='tcp';showTncFields();el('tnc-protocol').value='TNC2';showTncProtocol();el('tnc-host').value='10.0.2.2';el('tnc-port').value="+port+";el('tnc-tx').checked=false;el('tnc-connect').click()");
+  await until("el('radio-state').textContent.includes('receive only')");
+  await click("beacon-now");await until("el('beacon-state').textContent.includes('transmit-enabled')");
+  assert.equal(wire,"");
+  socket.write("N1TEST>APRS:!4221.39N/07103.60W>Field test\r\n");
+  await until("stations.has('N1TEST')");await tapStation();await click("station-follow");
+  assert.equal(await read("center.lat"),42+21.39/60);
+  socket.write("N1TEST>APRS:!4221.69N/07103.60W>Moving\r\n");
+  await until("trail.length===2 && center.lat>42.36");
+  await tapStation();await click("station-both");await wait(400);geo();await wait(500);geo();
+  await until("fix && bothStations && Math.abs(fix.lat-42.38)<.001");
+  assert.ok(await read("[fix,stations.get('N1TEST')].every(p=>{const [x,y]=xy(p);return x>=0&&x<=map.width&&y>=0&&y<=map.height})"));
+  const token=Date.now().toString().slice(-5);
+  socket.write("N1TEST>APRS::N0TEST   :Field message "+token+"{"+token+"\r\n");
+  await until("el('inbox-open').textContent.includes('unread')");
+  await tapStation();await click("station-chat");assert.equal(await read("el('peer').value"),"N1TEST");
+  await until("el('history').textContent.includes('Field message "+token+"')");
+  await read("el('history').lastChild.scrollIntoView();markVisibleChat()");await wait(300);
+  await click("inbox-open");await until("el('inbox-list').textContent.includes('N1TEST')");
+  await read("el('inbox-list').firstElementChild.click()");assert.equal(await read("el('peer').value"),"N1TEST");
+  assert.equal(wire,"");
+  await click("tnc-stop");await until("el('radio-state').textContent==='Disconnected'");
+  await read("el('tnc-tx').checked=true;el('tnc-connect').click()");await until("el('radio-state').textContent.includes('RF transmit enabled')");
+  await read("if(el('gps').textContent!=='Stop GPS')el('gps').click()");await wait(1000);geo("42.381");await wait(1200);geo("42.382");await until("fix && Math.abs(fix.lat-42.382)<.0001");await wait(200);
+  await until("el('tracking-state').textContent==='GPS tracking'");await click("beacon-now");await until("el('beacon-state').textContent.includes('host write succeeded')");
+  await wait(150);assert.match(wire,/N0TEST>APRS.*:[!=\/@]/);
+  await read("el('message').value='RF reply';el('send').click()");for(let i=0;i<50 && !wire.includes('RF reply');i++)await wait(200);
+  assert.ok(wire.includes("RF reply"));
+  await click("tnc-stop");await click("gps");await click("unfollow");
+  await read("el('offline-panel').open=true");await wait(120);
+  await read("el('zoom-low').value=el('zoom-high').value=Math.min(18,Math.round(Math.log2(scale*360/256)));estimateDownload();el('download-start').click()");
+  await until("el('download-state').textContent.startsWith('Saved ')");
+  await click("download-check");await until("el('download-state').textContent.includes('coverage:')");
+  const coverage=await read("el('download-state').textContent");const m=coverage.match(/(\d+) \/ (\d+) tiles, (\d+) bytes/);assert.ok(m && +m[1]>0 && m[1]===m[2] && +m[3]>0,coverage);
+  await read("if(el('online-map').checked)el('online-map').click()");
+  await until("/Offline region · ([1-9]\\d*)\\/\\1 saved tiles/.test(el('tile-state').textContent)");
+  console.log("PASS station-label tap, live follow and trail, co-follow, QSO inbox, two-way messaging, receive-only guard, manual RF write, offline download and display.",coverage);
+ }finally{await read("el('tnc-stop').click();if(el('gps').textContent==='Stop GPS')el('gps').click()").catch(()=>{});socket?.destroy();server.close();ws.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

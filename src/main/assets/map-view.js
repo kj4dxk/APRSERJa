@@ -27,7 +27,7 @@ const mapView = (() => {
  function paintSoon(){if(!nextPaint)nextPaint=requestAnimationFrame(()=>{nextPaint=0;draw();});}
  function tiles(){
   clearTimeout(retryTimer);
-  if(!el("online-map").checked){el("tile-state").textContent="Offline region";return;}
+  const offline=!el("online-map").checked;
   const world=scale*360,z=clamp(Math.round(Math.log2(world/256)),0,18),n=2**z,size=world/n;
   const [cx,cy]=project(center),left=cx*world-map.width/2,top=cy*world-map.height/2;
   let ready=0,total=0,failed=0,nextRetry=Infinity;
@@ -42,13 +42,14 @@ const mapView = (() => {
     const first=column+n*Math.ceil((Math.floor(left/size)-column)/n);
     const last=(left+map.width)/size;
     if(first>=last)continue;
-    const key=z+"/"+column+"/"+y;
+    const path=z+"/"+column+"/"+y+".png";
+    const key=(offline?"offline/":"online/")+path;
     let tile=cache.get(key);
     if(!tile || (tile.retry && tile.retry<=Date.now())){
      tile={image:new Image(),retry:0};
      tile.image.onload=paintSoon;
      tile.image.onerror=()=>{tile.retry=Date.now()+30000;paintSoon();};
-     tile.image.src="https://tile.openstreetmap.org/"+key+".png";
+     tile.image.src=(offline?"https://maps.aprserja.invalid/offline/":"https://tile.openstreetmap.org/")+path;
     }
     cache.delete(key);cache.set(key,tile);
     total++;
@@ -58,9 +59,17 @@ const mapView = (() => {
     }else if(tile.retry){failed++;nextRetry=Math.min(nextRetry,tile.retry);}
   }
   while(cache.size>96){cache.delete(cache.keys().next().value);}
-  if(failed)retryTimer=setTimeout(paintSoon,Math.max(1,nextRetry-Date.now()));
-  el("tile-state").textContent="Zoom "+z+" · "+(!total?"No visible tiles":failed?"Some tiles unavailable":ready===total?"Map loaded":"Loading map…");
+  if(failed && !offline)retryTimer=setTimeout(paintSoon,Math.max(1,nextRetry-Date.now()));
+  el("tile-state").textContent=offline?"Offline region · "+ready+"/"+total+" saved tiles":"Zoom "+z+" · "+(!total?"No visible tiles":failed?"Some tiles unavailable":ready===total?"Map loaded":"Loading map…");
  }
+ function fitPair(a,b){
+  const [ax,ay]=project(a),[bx,by]=project(b),dx=wrap(bx-ax+.5)-.5,dy=by-ay;
+  center=unproject(ax+dx/2,ay+dy/2);
+  const world=Math.min((map.width*.78)/Math.max(1e-9,Math.abs(dx)),(map.height*.72)/Math.max(1e-9,Math.abs(dy)));
+  scale=clamp(world/360,256/360,256*2**16/360);
+ }
+ function refreshOffline(){for(const key of cache.keys())if(key.startsWith("offline/"))cache.delete(key);paintSoon();}
+ let tap=null;
  function gesture(){
   const [a,b]=pointers.values();
   return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y)}:a;
@@ -72,16 +81,19 @@ const mapView = (() => {
   el("zout").onclick=()=>{transform(mid(),mid(),.5);draw();};
   const online=el("online-map");online.checked=localStorage.onlineMap!=="off";
   online.onchange=()=>{localStorage.onlineMap=online.checked?"on":"off";draw();};
-  map.onpointerdown=e=>{pointers.set(e.pointerId,point(e));map.setPointerCapture(e.pointerId);};
+  map.onpointerdown=e=>{pointers.set(e.pointerId,point(e));map.setPointerCapture(e.pointerId);tap=pointers.size===1?point(e):null;};
   map.onpointermove=e=>{
    if(!pointers.has(e.pointerId))return;
+   if(tap && Math.hypot(point(e).x-tap.x,point(e).y-tap.y)<6)return;
+   tap=null;stopFollowing();
    const before=gesture();pointers.set(e.pointerId,point(e));const after=gesture();
    if(before.x===after.x && before.y===after.y && before.span===after.span)return;
    el("follow").checked=false;
    transform(before,after,before.span>1 && after.span>1?after.span/before.span:1);paintSoon();
   };
-  map.onpointerup=map.onpointercancel=map.onlostpointercapture=e=>pointers.delete(e.pointerId);
+  map.onpointerup=e=>{if(tap && pointers.has(e.pointerId))stationMenu(tap.x,tap.y);tap=null;pointers.delete(e.pointerId);};
+  map.onpointercancel=map.onlostpointercapture=e=>{tap=null;pointers.delete(e.pointerId);};
   window.addEventListener("online",()=>{for(const t of cache.values())if(t.retry)t.retry=1;paintSoon();});
  }
- return {screen,tiles,install};
+ return {screen,tiles,install,fitPair,refreshOffline};
 })();
