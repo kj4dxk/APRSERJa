@@ -47,6 +47,11 @@ const shell=(...args)=>execFileSync(adb,["-s",device,"shell",...args],{encoding:
   await tap("#mute");await tap("#overview");await until("el('sheet').hidden");
   await cmd("Page.reload");await wait(800);await until("el('begin-trip').textContent==='Resume guidance'&&path.length>1");
   await tap("#trip-return");await tap("#end-trip");await until("path.length===0&&el('trip-bar').hidden");
+  // Mark's map-only workflow: both visible controls reclaim the panel space.
+  for(const close of ["#dismiss","[data-nav=map]"]){
+   await tap("[data-nav=stations]");await until("!el('sheet').hidden");
+   await tap(close);await until("el('sheet').hidden && el('workspace').dataset.screen==='map'");
+  }
   await tap("[data-nav=tools]");await tap("#offline-open");await until("el('offline-panel').open");shell("input","keyevent","4");await until("el('sheet').hidden");
   console.log("PASS real touch and keyboard: map-first home, search, explicit origin, drive/walk, failed-route cleanup, preview/start, rotation, QSO return, mute/overview, cold resume, end and Android Back");
  }finally{
