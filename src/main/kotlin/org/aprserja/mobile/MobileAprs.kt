@@ -16,6 +16,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.aprsfoundation.core.AprsConnectionState
@@ -74,6 +76,8 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     private var internetChat: ChatSession? = null
     private var radioChat: ChatSession? = null
     private var radioAccount = ""
+    private val rfReadings = StationReadings()
+    private val internetReadings = StationReadings()
     private var rfStations=emptyList<AprsStation>()
     private var internetStations=emptyList<AprsStation>()
     private var observers: Job? = null
@@ -252,6 +256,12 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                     }
                 }
                 launch {
+                    next.packets.map { StationReadings.decode(it,System.currentTimeMillis()) }
+                        .flowOn(Dispatchers.Default).collect { reading ->
+                            if (internetReadings.accept(reading)) scheduleReadingsUpdate()
+                        }
+                }
+                launch {
                     next.stations.collect {internetStations=it;publishStations()}
                 }
             }
@@ -322,7 +332,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                         val now = System.currentTimeMillis()
                         stations.receive(packet.line(), now)
                         val snapshot = stations.snapshot(now)
-                        withContext(Dispatchers.Main) { rfStations=snapshot;publishStations(); event("diagnostic", link.diagnostics()) }
+                        withContext(Dispatchers.Main) { rfReadings.receive(packet.line(),now); rfStations=snapshot;publishStations(); event("diagnostic", link.diagnostics()) }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -344,14 +354,27 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         }
     }
 
+    private var readingsUpdate: Job? = null
+
+    private fun scheduleReadingsUpdate() {
+        if (readingsUpdate?.isActive == true) return
+        readingsUpdate = scope.launch {
+            delay(500)
+            publishStations()
+        }
+    }
+
     private fun publishStations() {
+        val now = System.currentTimeMillis()
         val stations=(rfStations.map { it to "RF" } + internetStations.map { it to "APRS-IS" })
             .sortedByDescending {it.first.heardAtMillis}.distinctBy {it.first.callsign}
         val points = JSONArray()
         for ((station, source) in stations) {
             points.put(JSONObject().put("name", station.callsign)
                 .put("device",station.deviceName).put("source",source).put("heard",station.heardAtMillis).put("comment",station.comment).put("lat", station.latitude).put("lon", station.longitude)
-                .put("table",station.symbolTable.toString()).put("symbol",station.symbol.toString()))
+                .put("table",station.symbolTable.toString()).put("symbol",station.symbol.toString()).also { point ->
+                    internetReadings.addTo(point,station,now,rfReadings)
+                })
         }
         event("stations", points.toString())
     }
@@ -522,6 +545,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         internetChat=null
         client?.stop()
         client=null
+        internetReadings.clear()
         internetStations=emptyList()
         publishStations()
     }
@@ -537,6 +561,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         job?.cancel()
         link?.close()
         radioAccount=""
+        rfReadings.clear()
         rfStations=emptyList()
         publishStations()
     }

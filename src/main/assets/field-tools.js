@@ -56,7 +56,7 @@ function stationMenu(x,y){
 function stationDetails(){
  const p=stations.get(el("target-call").value);atlas.selectCall(el("target-call").value);
  fieldMap.stationSymbol(p);
- el("station-info").textContent=p?[p.source,p.device,fieldMap.relative(p),p.lat.toFixed(5)+", "+p.lon.toFixed(5),p.heard?"Heard "+new Date(p.heard).toLocaleTimeString():"",p.comment].filter(Boolean).join(" · "):"Station no longer in range";
+ el("station-info").textContent=p?[p.source,p.device,fieldMap.relative(p),Number.isFinite(p.altitudeMeters)?p.altitudeMeters.toLocaleString(undefined,{maximumFractionDigits:1})+' m altitude':'',Number.isFinite(p.humidity)?p.humidity+'% RH':'',Array.isArray(p.analog)?p.analog.map((v,i)=>v==null?'':'A'+(i+1)+' '+v).filter(Boolean).join(', '):'',Array.isArray(p.analog)?'Digital bits: '+(p.bits??'not reported'):'',p.lat.toFixed(5)+", "+p.lon.toFixed(5),p.heard?"Heard "+new Date(p.heard).toLocaleTimeString():"",p.comment].filter(Boolean).join(" · "):"Station no longer in range";
 }
 let activeGroup="";
 function showMessagesInbox(){
