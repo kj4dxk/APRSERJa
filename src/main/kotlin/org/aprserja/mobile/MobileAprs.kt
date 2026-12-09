@@ -94,6 +94,26 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     }
 
     init {
+        org.aprsfoundation.core.DeviceRegistryFiles.start(scope, context.filesDir.toPath()) {
+            val url = java.net.URL(org.aprsfoundation.core.DeviceRegistry.sourceUrl)
+            val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+            try {
+                connection.connectTimeout = 15000
+                connection.readTimeout = 30000
+                require(connection.responseCode == 200)
+                connection.inputStream.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        require(output.size() + count <= 2_000_000)
+                        output.write(buffer,0,count)
+                    }
+                    output.toString("UTF-8")
+                }
+            } finally { connection.disconnect() }
+        }
         preferences.registerOnSharedPreferenceChangeListener(callsignListener)
         scope.launch {
             combine(store.revision, conversation) { _, selected -> selected }.collectLatest { selected ->
@@ -330,7 +350,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         val points = JSONArray()
         for ((station, source) in stations) {
             points.put(JSONObject().put("name", station.callsign)
-                .put("source",source).put("heard",station.heardAtMillis).put("comment",station.comment).put("lat", station.latitude).put("lon", station.longitude)
+                .put("device",station.deviceName).put("source",source).put("heard",station.heardAtMillis).put("comment",station.comment).put("lat", station.latitude).put("lon", station.longitude)
                 .put("table",station.symbolTable.toString()).put("symbol",station.symbol.toString()))
         }
         event("stations", points.toString())
