@@ -54,9 +54,32 @@ function stationMenu(x,y){
  atlas.show("station");stationDetails();
 }
 function stationDetails(){
- const p=stations.get(el("target-call").value);atlas.selectCall(el("target-call").value);
- fieldMap.stationSymbol(p);
- el("station-info").textContent=p?[p.source,p.device,fieldMap.relative(p),Number.isFinite(p.altitudeMeters)?p.altitudeMeters.toLocaleString(undefined,{maximumFractionDigits:1})+' m altitude':'',Number.isFinite(p.humidity)?p.humidity+'% RH':'',Array.isArray(p.analog)?p.analog.map((v,i)=>v==null?'':'A'+(i+1)+' '+v).filter(Boolean).join(', '):'',Array.isArray(p.analog)?'Digital bits: '+(p.bits??'not reported'):'',p.lat.toFixed(5)+", "+p.lon.toFixed(5),p.heard?"Heard "+new Date(p.heard).toLocaleTimeString():"",p.comment].filter(Boolean).join(" · "):"Station no longer in range";
+ const call=el("target-call").value, positioned=stations.get(call), p=positioned||unpositioned.get(call);
+ atlas.selectCall(call);fieldMap.stationSymbol(positioned);
+ for(const id of ["station-nav","station-follow","station-both"])el(id).disabled=!positioned;
+ const info=el("station-info");info.replaceChildren();
+ if(!p){info.textContent="Station no longer in range";return;}
+ const fmt=v=>v.toLocaleString(undefined,{maximumFractionDigits:2});
+ const line=text=>{const row=document.createElement("div");row.textContent=text;info.append(row);};
+ const timestamp=t=>new Date(t).toLocaleString();
+ line(positioned?[p.source,p.device,fieldMap.relative(p),Number.isFinite(p.altitudeMeters)?fmt(p.altitudeMeters)+" m altitude":"",p.lat.toFixed(5)+", "+p.lon.toFixed(5),p.comment].filter(Boolean).join(" · "):"Position not reported");
+ if(p.heard)line("Heard "+timestamp(p.heard));
+ if(p.weatherAt){
+  line("Weather · "+timestamp(p.weatherAt));
+  const us=el("station-weather-units").value==="us";
+  const value=(key,label,unit,mult=1,offset=0)=>line(label+" · "+(Number.isFinite(p[key])?fmt(p[key]*mult+offset)+unit:"—"));
+  value("temperature","Temperature",us?" °F":" °C",us?1.8:1,us?32:0);
+  value("direction","Wind direction","°");value("wind","Wind",us?" mph":" km/h",us?0.621371:1);
+  value("gust","Gust",us?" mph":" km/h",us?0.621371:1);value("humidity","Humidity","% RH");
+  value("pressure","Pressure",us?" inHg":" hPa",us?0.02953:1);
+  for(const [key,label] of [["rainHour","Rain · last hour"],["rainDay","Rain · last 24 hours"],["rainMidnight","Rain · since midnight"]])value(key,label,us?" in":" mm",us?1/25.4:1);
+ }
+ if(p.telemetryAt){
+  line("Telemetry · "+timestamp(p.telemetryAt)+" · Sequence "+p.sequence);
+  for(let i=0;i<5;i++)line((p.names[i]||"A"+(i+1))+" "+(p.analog[i]==null?"—":fmt(p.analog[i]))+(p.units[i]?" "+p.units[i]:""));
+  line("Digital bits: "+(p.bits??"not reported"));
+  if(p.bits)Array.from(p.bits).forEach((bit,i)=>line((p.names[i+5]||"Digital "+(i+1))+" · "+(p.sense?(p.sense[i]===bit?"On":"Off")+" (bit "+bit+")":bit)));
+ }
 }
 let activeGroup="";
 function showMessagesInbox(){
@@ -169,6 +192,8 @@ function installFieldTools(){
  el("tools-chats").onclick=showMessagesInbox;
  el("earlier-chat").onclick=()=>{if(selectedChat)Radio.earlierChat(selectedChat.account,selectedChat.peer,selectedChat.group);};
  for(const id of ["history","sheet"])el(id).addEventListener("scroll",markVisibleChat,{passive:true});
+ el("station-weather-units").value=localStorage.stationWeatherUnits||"si";
+ el("station-weather-units").onchange=e=>{localStorage.stationWeatherUnits=e.target.value;stationDetails();};
  el("target-call").onchange=stationDetails;
  for(const [id,both] of [["station-follow",false],["station-both",true]])el(id).onclick=()=>{startFollowing(el("target-call").value,both);el("station-menu").hidden=true;};
  el("station-chat").onclick=()=>{el("station-menu").hidden=true;openChat(el("target-call").value);};

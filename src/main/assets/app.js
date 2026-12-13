@@ -1,6 +1,6 @@
 if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...children){while(this.firstChild)this.removeChild(this.firstChild);for(const child of children)this.appendChild(typeof child==='string'?document.createTextNode(child):child);};
 const el=id=>document.getElementById(id), map=el("map"), ctx=map.getContext("2d");
-let nodes,roads,places,graph,origin,path=[],center,scale,stations=new Map(),posPoints=[];
+let nodes,roads,places,graph,origin,path=[],center,scale,stations=new Map(),unpositioned=new Map(),posPoints=[];
 const symbolImages=new Map();
 function drawPoint(name,p){
  const [x,y]=xy(p);if(x< -50||y< -50||x>map.clientWidth+50||y>map.clientHeight+50)return;
@@ -208,6 +208,7 @@ function receive(type,data){
  }
  if(type==="tncDeviceError"){const {kind,message}=JSON.parse(data);if(kind===el("tnc-kind").value)el("tnc-devices-status").textContent=message;return;}
 
+ if(type==="isCounters"){el("is-counts").textContent=data;return;}
  if(type==="status"){el("status").textContent=data;return;}
  if(type==="chatSendError"){
   const {request,message}=JSON.parse(data);
@@ -259,7 +260,8 @@ function receive(type,data){
  if(type==="gps"){fix=JSON.parse(data);if(!el("station-menu").hidden)stationDetails();if(followCall)updateFollow();else if(el("follow").checked)center=fix;atlas.update();draw();return;}
  if(type==="regionReady"){loadImportedRegion();return;}
  if(type==="stations"){
-  stations=new Map(JSON.parse(data).map(point=>[point.name,point]));
+  stations=new Map();unpositioned=new Map();
+  for(const point of JSON.parse(data)){(Number.isFinite(point.lat)&&Number.isFinite(point.lon)?stations:unpositioned).set(point.name,point);}
   atlas.renderStations();if(!el("station-menu").hidden)stationDetails();updateFollow();
   draw();
  }

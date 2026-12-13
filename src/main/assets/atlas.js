@@ -18,21 +18,27 @@ const atlas=(()=>{
  function renderStations(){
   if(panel!=="stations")return;
   const query=el("station-search").value.trim().toUpperCase();
-  const matches=Array.from(stations.keys()).filter(call=>call.toUpperCase().includes(query)).sort();
-  const title="Heard stations · "+(query?matches.length+" of ":"")+stations.size;
+  const matches=[...stations.keys(),...unpositioned.keys()].filter(call=>call.toUpperCase().includes(query)).sort();
+  const entry=call=>stations.get(call)||unpositioned.get(call);
+  const heard=p=>Math.max(p.heard||0,p.weatherAt||0,p.telemetryAt||0);
+  if(el("station-sort").value==="recent")matches.sort((a,b)=>heard(entry(b))-heard(entry(a))||a.localeCompare(b));
+  const title="Heard stations · "+(query?matches.length+" of ":"")+(stations.size+unpositioned.size);
   el("sheet-title").textContent=title;
   const list=el("station-list"),empty=el("station-empty");
   const rows=matches.map(call=>{
    const row=document.createElement("li"),button=document.createElement("button");
    button.type="button";button.textContent=call;button.onclick=()=>{
-    const point=stations.get(call);if(!point)return;
-    center=point;el("follow").checked=false;stopFollowing();
+    const point=stations.get(call);
+    if(point){center=point;el("follow").checked=false;}stopFollowing();
     el("target-call").replaceChildren(new Option(call,call));stationDetails();show("station");
    };
+   const p=entry(call);
+   const secondary={time:heard(p)?new Date(heard(p)).toLocaleTimeString():"",coordinates:Number.isFinite(p.lat)?p.lat.toFixed(5)+", "+p.lon.toFixed(5):"",comment:p.comment,source:p.source}[el("station-secondary").value];
+   if(secondary){const sub=document.createElement("small");sub.style.display="block";sub.textContent=secondary;button.append(sub);}
    row.append(button);return row;
   });
   list.replaceChildren(...rows);
-  empty.textContent=stations.size?"No callsigns match your search.":"No stations heard. Check APRS-IS or your TNC in Menu.";
+  empty.textContent=(stations.size+unpositioned.size)?"No callsigns match your search.":"No stations heard. Check APRS-IS or your TNC in Menu.";
   empty.hidden=matches.length>0;
  }
  function remember(){
@@ -252,6 +258,10 @@ const atlas=(()=>{
   el("end-trip").onclick=()=>{trip=null;start=null;place=null;requestFix=false;clearLine();tripStatus("");closePanel();remember();};
   el("route-import").onclick=()=>Radio.region();
   el("station-nav").onclick=()=>{const p=stations.get(el("target-call").value);if(p){pick(p,p.name,p.name);plan("drive");}};
+  for(const id of ["station-sort","station-secondary"]){
+   const field=el(id);field.value=localStorage[id]||field.value;
+   field.onchange=()=>{localStorage[id]=field.value;renderStations();};
+  }
   el("station-search").oninput=()=>{el("station-list").scrollTop=0;renderStations();};
   el("camera-mode").onclick=()=>{if(resumeCamera&&!followCall){startFollowing(resumeCamera.name,resumeCamera.both);draw();}else show("stations");};
   window.addEventListener("pagehide",remember);document.addEventListener("visibilitychange",()=>{if(document.hidden)remember();});

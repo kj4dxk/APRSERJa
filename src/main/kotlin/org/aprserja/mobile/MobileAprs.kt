@@ -216,6 +216,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         }
     }
 
+    private var internetWrites = java.util.concurrent.atomic.AtomicLong()
     private var centerStartupFilter=false
     @JvmOverloads fun connect(host: String, port: Int, call: String, pass: String, lat: Double, lon: Double, startup:Boolean=false) {
         scope.launch {
@@ -240,7 +241,20 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                     return store.pending(account,routes,internetOnlyPeers)
                 }
             }
-            internetChat = ChatSession(call, next, internetRepository, scope) { event("chatError", it) }
+            val writes = java.util.concurrent.atomic.AtomicLong()
+            internetWrites = writes
+            var received = 0L
+            val counted = object : AprsMessageTransport by next {
+                override suspend fun sendPending(account: String, message: PendingChat) {
+                    next.sendPending(account,message)
+                    writes.incrementAndGet()
+                }
+                override suspend fun acknowledge(account: String, recipient: String, id: String) {
+                    next.acknowledge(account,recipient,id)
+                    writes.incrementAndGet()
+                }
+            }
+            internetChat = ChatSession(call, counted, internetRepository, scope) { event("chatError", it) }
             next.start(config)
             centerFilterOnFix()
             observers = scope.launch {
@@ -258,8 +272,15 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                 launch {
                     next.packets.map { StationReadings.decode(it,System.currentTimeMillis()) }
                         .flowOn(Dispatchers.Default).collect { reading ->
+                            received++
                             if (internetReadings.accept(reading)) scheduleReadingsUpdate()
                         }
+                }
+                launch {
+                    while (isActive) {
+                        event("isCounters","RX $received · TX ${writes.get()} host writes")
+                        delay(1000)
+                    }
                 }
                 launch {
                     next.stations.collect {internetStations=it;publishStations()}
@@ -376,6 +397,12 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                     internetReadings.addTo(point,station,now,rfReadings)
                 })
         }
+        val positioned = stations.mapTo(mutableSetOf()) { it.first.callsign }
+        for (call in (internetReadings.calls + rfReadings.calls) - positioned) {
+            val point = JSONObject().put("name",call)
+            internetReadings.addObservations(point,call,now,rfReadings)
+            if (point.has("weatherAt") || point.has("telemetryAt")) points.put(point)
+        }
         event("stations", points.toString())
     }
 
@@ -482,7 +509,11 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         val activePolicy = policy
         sending = scope.launch {
             try {
-                if(internet!=null)internet.sendBroadcast(account,AprsProtocol.beacon(account,p.fix))
+                if(internet!=null) {
+                    val writes = internetWrites
+                    internet.sendBroadcast(account,AprsProtocol.beacon(account,p.fix))
+                    if (client === internet) writes.incrementAndGet()
+                }
                 else requireNotNull(link).beacon(p)
                 activePolicy.sent(p, now)
                 beaconBlockedByConnection=false

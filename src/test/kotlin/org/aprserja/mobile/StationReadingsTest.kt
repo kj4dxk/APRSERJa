@@ -19,4 +19,23 @@ class StationReadingsTest {
         val wx=JSONObject().also { readings.addTo(it,station.copy(callsign="VE3KSR"),2) }
         assertEquals(88.5,wx.getDouble("humidity"))
     }
+    @Test fun positionlessTelemetryUsesDefinitionsAcrossTransportsAndKeepsSsidsSeparate() {
+        val radio=StationReadings()
+        val internet=StationReadings()
+        assertTrue(radio.receive("N0CALL-1>APRS:T#003,2,0,0,0,0,10000000",10))
+        assertTrue(internet.receive("N0CALL-1>APRS::N0CALL-1 :PARM.Voltage,B,C,D,E,Pump",11))
+        assertTrue(internet.receive("N0CALL-1>APRS::N0CALL-1 :UNIT.V",11))
+        assertTrue(internet.receive("N0CALL-1>APRS::N0CALL-1 :EQNS.0,2,1,0,1,0,0,1,0,0,1,0,0,1,0",11))
+        assertTrue(internet.receive("N0CALL-1>APRS::N0CALL-1 :BITS.10000000",11))
+        val point=JSONObject()
+        internet.addObservations(point,"N0CALL-1",12,radio)
+        assertEquals(5.0,point.getJSONArray("analog").getDouble(0))
+        assertEquals("Voltage",point.getJSONArray("names").getString(0))
+        assertEquals("V",point.getJSONArray("units").getString(0))
+        assertEquals("10000000",point.getString("sense"))
+        assertFalse(point.has("lat"))
+        val other=JSONObject()
+        internet.addObservations(other,"N0CALL-2",12,radio)
+        assertFalse(other.has("telemetryAt"))
+    }
 }
