@@ -80,7 +80,11 @@
 <input id="zoom-low" type="range" min="0" max="18" step="1" value="12">
 <label for="zoom-high">Through <span id="zoom-high-value">16</span></label>
 <input id="zoom-high" type="range" min="0" max="18" step="1" value="16">
-</fieldset><label>Area name <input id="area-name" placeholder="Weekend route" maxlength="60"></label><output id="download-estimate" aria-live="polite"></output><button id="download-start" class="primary">Download missing tiles</button><button id="download-check">Check saved coverage</button><button id="download-cancel">Cancel download</button><p id="download-state" role="status"></p><p id="coverage-state" role="status"></p></details>
+</fieldset><label>Area name <input id="area-name" placeholder="Weekend route" maxlength="60"></label><output id="download-estimate" aria-live="polite"></output><div class="tile-actions">
+<button id="download-start" class="primary">Download</button>
+<button id="download-check" aria-label="Check saved coverage">Check</button>
+<button id="download-cancel" aria-label="Cancel download">Cancel</button>
+</div><progress id="tile-progress" aria-label="Download progress" hidden></progress><p id="download-state" role="status"></p><p id="coverage-state" role="status"></p></details>
 <small>Imagery uses the project tile server. Saved tiles work offline. For directions, import a routable .osm region. OsmAnd .obf maps open in OsmAnd.</small><h2>Saved areas</h2><div id="area-list"></div><button id="importer">Import routing region (.osm)</button></section>
 </main></div>
 <div id="trip-bar" hidden><button id="trip-return"></button><button id="trip-recenter">Recenter</button></div>

@@ -103,14 +103,33 @@ internal class OfflineMaps(context: Context, private val report: (String)->Unit)
                 val bands=plan(lat,lon,world,w,h,low,high,miles)
                 val total=bands.sumOf {it.count}
                 require(total>0 && (unlimited() || total<=2500)) {"Choose a smaller area or fewer zoom levels (limit 2,500 tiles)."}
-                report("Downloading 0 / $total")
+                report("Downloading · Checking saved tiles…")
+                var saved=0L
+                for(file in savedTiles(bands)){
+                    ensureActive()
+                    if(file.length()>0)saved++
+                }
+                val missing=total-saved
+                val start=android.os.SystemClock.elapsedRealtime()
+                var last=start
+                var bytes=0L
+                var fetched=0L
+                report(tileProgress(0,missing,0,0))
                 for(tile in spiralTiles(bands,lat,lon)){
                     ensureActive()
                     val path="${tile.z}/${tile.x}/${tile.y}.png"
                     val dest=File(root,path)
-                    if(!dest.isFile)fetch(path,dest)
+                    if(dest.length()==0L){
+                        fetch(path,dest)
+                        bytes+=dest.length()
+                        fetched++
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        if(fetched==1L || now-last>=400 || fetched==missing){
+                            report(tileProgress(fetched,missing,bytes,now-start))
+                            last=now
+                        }
+                    }
                     done++
-                    if(done==1L || done%5==0L)report("Downloading $done / $total")
                 }
                 report("Saved $done tiles. Turn off Online map tiles to verify coverage.")
             }catch(e:CancellationException){report("Canceled. Completed tiles are available offline.");throw e}

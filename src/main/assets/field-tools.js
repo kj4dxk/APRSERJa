@@ -157,8 +157,8 @@ function showEstimate([key,count,saved,bytes]){
  el("map-download-estimate").textContent=lastEstimate||"Estimate unavailable";
  el("download-estimate").textContent=count<0?"Estimate unavailable. Adjust the selection and try again.":saved.toLocaleString()+" saved · "+remaining.toLocaleString()+" to download"+
     (limited?" · 2,500-tile limit: reduce the area or maximum zoom.":"");
- el("download-start").textContent=remaining===0 && count>0?"Save area":"Download missing tiles";
- el("download-start").disabled=count<1||limited;
+ el("download-start").textContent=remaining===0 && count>0?"Save area":"Download";
+ el("download-start").disabled=count<1||limited||!el("tile-progress").hidden;
 }
 function presetChanged(){
  const miles=+el("area-preset").value;

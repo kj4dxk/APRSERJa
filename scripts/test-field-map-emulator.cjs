@@ -31,6 +31,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   await read("stations.set('TEST-7',{name:'TEST-7',lat:50.21,lon:-122.91,table:'A',symbol:'>',source:'RF'});stationMenu(...xy(stations.get('TEST-7')))");
   assert.match(await read("el('station-info').textContent"),/RF.*111.2 km · 0° true/);
   assert.equal(await read("el('station-overlay').textContent"),"A");
+  assert.deepEqual(await read("['/','2',String.fromCharCode(92)].map((table,i)=>fieldMap.symbol({table,symbol:i===2?'Q':'_'}))"),
+    ["aprs-symbols/primary/5f.svg","aprs-symbols/alternate/5f.svg","aprs-symbols/alternate/51.svg"]);
+  await read("fieldMap.stationSymbol({table:'/',symbol:'_'})");
+  await until("el('station-symbol').complete && el('station-symbol').naturalWidth>0");
+  assert.match(await read("el('station-symbol').src"),/primary\/5f.svg$/);
+  assert.equal(await read("el('station-overlay').textContent"),"");
   await read("atlas.show('tools');el('field-options').open=true;el('source-name').value='QA local';el('source-template').value="+JSON.stringify("http://10.0.2.2:"+server.address().port+"/tiles?r=test&amp;z=%z&amp;x=%x&amp;y=%y.png")+";el('source-credit').value='QA imagery';el('source-save').click();atlas.show('map');draw()");
   await until("fieldMap.source().name==='QA local' && el('tile-state').textContent.includes('Map loaded')");
   assert.ok(requests.some(u=>/^\/tiles\?r=test&z=\d+&x=\d+&y=\d+\.png$/.test(u)));

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 17 17">
-  <title>APRS primary _ (0x5F)</title>
+  <title>APRS primary _ (0x5F) — Weather Station</title>
   <circle cx="8.5" cy="8.5" r="7.2" fill="#0000ce"/>
-  <path d="M2.65 8.65h2.4l1.5-2.25 1.95 4.3 1.95-4.3 1.5 2.25h2.4" fill="none" stroke="#fff" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M2.7 5.4l1.1 6.2 1.55-3.8 1.55 3.8L8 5.4M10.4 5.4l3.9 6.2m0-6.2-3.9 6.2" fill="none" stroke="#fff" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>

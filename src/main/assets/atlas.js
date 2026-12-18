@@ -218,17 +218,30 @@ const atlas=(()=>{
   if(request===coverageRequest)el("coverage-state").textContent=message;
  }
  function beginDownload(area,args){
-  if(downloadArea)return;
-  if(!Radio.downloadTiles(...args))return;
+  const status=el("download-state");
+  if(downloadArea || !Radio.downloadTiles(...args)){
+   if(!downloadArea)status.textContent="A map operation is already running.";
+   status.scrollIntoView({block:"center"});
+   return;
+  }
   downloadArea=area;localStorage.pendingArea=JSON.stringify(area);
-  el("download-state").textContent="Starting download…";
+  el("coverage-state").textContent="";
+  status.textContent="Starting download…\nMeasuring Mbps · Estimating time…";
+  el("tile-progress").hidden=false;
+  el("download-start").disabled=true;
+  status.scrollIntoView({block:"center"});
  }
  function download(){
   const args=downloadArgs(),name=el("area-name").value.trim()||("Map at "+coordinateText(center));
   beginDownload({name,center:{lat:center.lat,lon:center.lon},scale,w:args[3],h:args[4],low:args[5],high:args[6],miles:args[7]},args);
  }
  function downloaded(message){
-  if(!message.startsWith("Downloading"))estimateKey="";
+  const bar=el("tile-progress"),counts=message.match(/^Downloading (\d+) \/ (\d+)/);
+  bar.hidden=!message.startsWith("Downloading");
+  if(counts && +counts[2]>0){bar.max=+counts[2];bar.value=+counts[1];}
+  else bar.removeAttribute("value");
+  if(bar.hidden){estimateKey="";estimateDownload();}
+  else el("download-start").disabled=true;
   if(!downloadArea){try{downloadArea=JSON.parse(localStorage.pendingArea||"null");}catch(_){}}
   if(message.startsWith("Saved ") || message.startsWith("Area removed")){coverageRequest="";el("coverage-state").textContent="";}
   const incomplete=message.startsWith("Canceled")||message.startsWith("Stopped after");

@@ -1,5 +1,6 @@
-# APRSERJa 2026.12.08.2342
+# APRSERJa 2026.12.18.0919
 
-The shared APRS decoder now plots valid ambiguous positions when the latitude contains a blank and the longitude supplies the corresponding digit. The map places the station at the center of its reported cell. The update also includes shared fixes for checksummed TinyTrack positions with trailing comments and Ultimeter weather fields.
+- Offline maps now puts Download, Check and Cancel in one row. A progress bar shows the number of missing tiles downloaded, average speed in Mbps and estimated time remaining. Cancel keeps the tiles already saved.
+- Primary weather stations now show white WX lettering in a blue circle on the map and in station details. Earthquake symbols and numbered weather overlays are unchanged.
 
-On the map, tap Map or the close button to dismiss the bottom panel. Both controls have emulator regression coverage.
+Download APRSERJa.apk to update your existing installation.
