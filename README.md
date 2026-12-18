@@ -80,6 +80,9 @@ Open **Local POS overlay → Import .pos file** to select an APRS position file.
 
 Open **Menu → Check for updates** to check the public GitHub release. Tap **Download**, then **Install**. APRSERJa checks the APK checksum, package, version and signing certificate before opening Android’s installer. On the first update, Android may ask you to allow installs from APRSERJa. Confirm the update to keep your settings, chats and downloaded maps.
 
-The bundled APRS symbol vectors are shared with APRSERJ64; see src/main/assets/aprs-symbols/README.md for provenance.
+APRS artwork comes from the pinned `shared/aprs-core/assets/aprs-symbols` tables.
+The build generates the WebView assets from that directory; edit the canonical
+SVGs in aprs-core rather than adding application copies. See the core's
+`SHARED-ARTWORK.md` for provenance, regeneration and integrity checks.
 
 Plus Code decoding uses Google Open Location Code 1.0.4, licensed under Apache 2.0; the license is bundled in `src/main/assets/licenses/open-location-code.txt`.

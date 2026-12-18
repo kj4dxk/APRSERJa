@@ -4,6 +4,13 @@ plugins {
     id 'org.jetbrains.kotlin.jvm' version '2.2.21' apply false
 }
 def releaseVersion = file('version.txt').text.trim()
+
+def sharedArtworkDir = layout.buildDirectory.dir('generated/shared-aprs-assets')
+def syncAprsArtwork = tasks.register('syncAprsArtwork', Sync) {
+    from project(':core').file('assets')
+    include 'aprs-symbols/primary/*.svg', 'aprs-symbols/alternate/*.svg'
+    into sharedArtworkDir
+}
 def releaseMinute = java.time.LocalDateTime.parse(releaseVersion, java.time.format.DateTimeFormatter.ofPattern('uuuu.MM.dd.HHmm'))
 android {
     compileOptions {
@@ -34,6 +41,9 @@ android {
 }
 
 kotlin { jvmToolchain(17) }
+
+android.sourceSets.main.assets.srcDir(sharedArtworkDir)
+tasks.named('preBuild').configure { dependsOn(syncAprsArtwork) }
 
 dependencies {
     implementation project(':core')
