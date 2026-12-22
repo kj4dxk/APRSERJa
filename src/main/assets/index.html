@@ -55,7 +55,9 @@
   <div id="chat-status" role="status"></div>
  </div>
 </section>
-<section data-panel="tools"><button id="station-setup">Station sign-in</button><button id="tools-chats">Open messages</button><details id="tnc-panel"><summary>Radio TNC connection</summary><p id="tnc-status" role="status">Disconnected</p>
+<section data-panel="tools"><button id="station-setup">Station sign-in</button><button id="tools-chats">Open messages</button><button id="choose-symbol">Choose symbol</button>
+<output id="beacon-symbol-state" role="status"></output>
+<details id="tnc-panel"><summary>Radio TNC connection</summary><p id="tnc-status" role="status">Disconnected</p>
   <label>Connection <select id="tnc-kind"><option value="usb">USB serial</option><option value="ble">Bluetooth LE</option><option value="bluetooth">Bluetooth Classic</option><option value="tcp">TCP (network or local)</option></select></label>
   <label>Protocol <select id="tnc-protocol"><option value="KISS">KISS</option><option value="TNC2">TNC2 text</option><option value="AGW">AGWPE</option></select></label>
   <div id="tnc-device-fields"><select id="tnc-device" aria-label="TNC device"></select><button id="tnc-refresh">Refresh devices</button><p id="tnc-devices-status" role="status"></p></div>
@@ -99,4 +101,11 @@
 <details><summary>How do I get a passcode?</summary><p>Use the APRS-IS passcode for your licensed callsign. The same code works across apps and SSIDs. Choose Receive only while arranging a passcode.</p><button type="button" id="pass-guide">Read passcode instructions</button></details>
 <p id="signin-status" role="status"></p><div class="row"><button type="submit" class="primary">Save and connect</button><button type="button" id="signin-later">Use map offline</button></div>
 </form></dialog>
-<script src="map-view.js"></script><script src="field-tools.js"></script><script src="field-map.js"></script><script src="atlas.js"></script><script src="app.js"></script><script src="startup.js"></script></html>
+<script src="map-view.js"></script><script src="field-tools.js"></script><script src="field-map.js"></script><script src="atlas.js"></script><script src="app.js"></script><dialog id="symbol-picker" aria-labelledby="symbol-heading">
+<h2 id="symbol-heading" tabindex="-1" autofocus>Choose beacon symbol</h2>
+<label>Search by name or code<input id="symbol-filter" type="search" placeholder="RV, laptop, /R" autocomplete="off" autocapitalize="off"></label>
+<div id="symbol-list" aria-label="Station symbols"></div>
+<label id="overlay-label">Overlay<select id="beacon-overlay"></select></label>
+<output id="symbol-preview" aria-live="polite"></output>
+<div class="row"><button id="symbol-save" class="primary">Save symbol</button><button id="symbol-cancel">Cancel</button></div>
+</dialog><script src="station-symbol.js"></script><script src="startup.js"></script></html>

@@ -35,8 +35,8 @@ internal class TncLink(
     private val received = java.util.concurrent.atomic.AtomicLong()
     private val sent = java.util.concurrent.atomic.AtomicLong()
     fun diagnostics() = codec.protocol.name + " · channel " + channel + " · RX " + received.get() + " · TX " + sent.get()
-    suspend fun beacon(position: org.aprsfoundation.core.BeaconPosition) {
-        val line = org.aprsfoundation.core.BeaconPackets.position(account, position, org.aprsfoundation.core.BeaconFormat())
+    suspend fun beacon(position: org.aprsfoundation.core.BeaconPosition, symbol: StationBeacon) {
+        val line = symbol.radio(account, position)
         send(account, RadioPacket(account, "APRS", path, line.substringAfter(':').removeSuffix("\r\n")))
     }
 

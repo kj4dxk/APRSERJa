@@ -282,5 +282,5 @@ const atlas=(()=>{
   setInterval(()=>{if(fix)draw();},30000);
   show("map");if(!Radio.hasImportedRegion())restore();
  }
- return {removed(name){localStorage.areaFrames=JSON.stringify(entries().filter(a=>a.name!==name));areas();mapView.refreshOffline();},show,pick,install,renderStations,update,resultFix,fixError,restore,remember,fresh,since,pausedCamera,cameraButton,label,markers,downloaded,verifyCoverage,setCoverageFrame,coverageResult,back(){if(panel==="map")return false;if(panel==="messages" && !el("qso-panel").hidden)showMessagesInbox();else closePanel();return true;},selectCall(name){selectedCall=name;}};
+ return {removed(name){localStorage.areaFrames=JSON.stringify(entries().filter(a=>a.name!==name));areas();mapView.refreshOffline();},show,pick,install,renderStations,update,resultFix,fixError,restore,remember,fresh,since,pausedCamera,cameraButton,label,markers,downloaded,verifyCoverage,setCoverageFrame,coverageResult,back(){if(el("symbol-picker").open){el("symbol-picker").close();return true;}if(panel==="map")return false;if(panel==="messages" && !el("qso-panel").hidden)showMessagesInbox();else closePanel();return true;},selectCall(name){selectedCall=name;}};
 })();

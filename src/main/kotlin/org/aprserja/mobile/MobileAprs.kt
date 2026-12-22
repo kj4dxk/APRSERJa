@@ -507,14 +507,15 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
 
     private fun sendBeacon(link:TncLink?,p:BeaconPosition,now:Long,reason:String,internet:AprsIsClient?=null,account:String=""){
         val activePolicy = policy
+        val symbol = StationBeacon(preferences.getString("beacon-symbol", null))
         sending = scope.launch {
             try {
                 if(internet!=null) {
                     val writes = internetWrites
-                    internet.sendBroadcast(account,AprsProtocol.beacon(account,p.fix))
+                    internet.sendBroadcast(account,symbol.internet(account,p.fix))
                     if (client === internet) writes.incrementAndGet()
                 }
-                else requireNotNull(link).beacon(p)
+                else requireNotNull(link).beacon(p,symbol)
                 activePolicy.sent(p, now)
                 beaconBlockedByConnection=false
                 event("beaconResult",(if(internet!=null)"APRS-IS" else "RF")+" host write succeeded · "+reason+" · "+java.text.DateFormat.getTimeInstance().format(java.util.Date(now)))
