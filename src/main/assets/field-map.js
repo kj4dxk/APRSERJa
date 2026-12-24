@@ -87,6 +87,14 @@ const fieldMap=(()=>{
    const box=el(id);box.checked=localStorage[id]==="on"||(id==="pos-visible"&&localStorage[id]!=="off");
    box.onchange=()=>{localStorage[id]=box.checked?"on":"off";draw();};
   }
+  const awake=el("screen-awake"), stored=Radio.read("screen-awake");
+  awake.value=["always","system"].includes(stored)?stored:"charging";
+  awake.onchange=()=>{
+   const previous=Radio.read("screen-awake");
+   const saved=Radio.save("screen-awake",awake.value);
+   if(!saved)awake.value=previous||"charging";
+   el("awake-status").textContent=saved?"Saved · "+awake.selectedOptions[0].textContent:"Could not save. Try again.";
+  };
   iconSize=Number(localStorage.symbolSize)||24;el("symbol-size").value=String(iconSize);
   el("symbol-size").onchange=e=>{iconSize=Number(e.target.value);localStorage.symbolSize=iconSize;draw();};
   el("save-home").onclick=()=>{home={lat:center.lat,lon:center.lon,scale};localStorage.mapHome=JSON.stringify(home);homeStatus();};

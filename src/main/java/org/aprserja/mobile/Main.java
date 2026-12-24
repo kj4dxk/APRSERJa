@@ -252,8 +252,33 @@ public class Main extends Activity {
         view.loadUrl("file:///android_asset/index.html");
     }
     private boolean foreground;
-    @Override protected void onResume(){super.onResume();foreground=true;startStation();}
-    @Override protected void onPause(){foreground=false;super.onPause();}
+    private boolean mapVisible, charging;
+    private final BroadcastReceiver battery = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            int status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+            charging = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0 &&
+                (status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                 status == android.os.BatteryManager.BATTERY_STATUS_FULL);
+            updateMapScreen();
+        }
+    };
+    private void updateMapScreen() {
+        view.setKeepScreenOn(MapScreen.keepAwake(read("screen-awake"), foreground, mapVisible, charging));
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        foreground=true;
+        registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        updateMapScreen();
+        startStation();
+    }
+    @Override protected void onPause(){
+        foreground=false;
+        unregisterReceiver(battery);
+        charging=false;
+        updateMapScreen();
+        super.onPause();
+    }
     private void startStation(){
         if(!foreground || !pageReady || session.startupHandled)return;
         session.startupHandled=true;
@@ -380,9 +405,12 @@ public class Main extends Activity {
     }
     @JavascriptInterface public void connect(String host,int port,String call,String pass,double lat,double lon){aprs.connect(host,port,call,pass,lat,lon);}
     private android.window.OnBackInvokedCallback panelBack;
-    @JavascriptInterface public void panelOpen(boolean open){
-        if(android.os.Build.VERSION.SDK_INT>=33)runOnUiThread(()->{
+    @JavascriptInterface public void panelOpen(boolean open, boolean onMap){
+        runOnUiThread(()->{
             if(isDestroyed())return;
+            mapVisible=onMap;
+            updateMapScreen();
+            if(android.os.Build.VERSION.SDK_INT<33)return;
             if(open && panelBack==null){
                 panelBack=()->view.evaluateJavascript("atlas.back()",null);
                 getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,panelBack);

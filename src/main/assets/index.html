@@ -70,6 +70,11 @@
 <details><summary>Rig diagnostics</summary><p id="diagnostic">Disconnected</p><button id="discover">Find network KISS TNCs</button><div id="found"></div><button id="setupQuery">Read Mobilinkd audio and PTT settings</button><output id="setupReading"></output><p>For an end-to-end audio and PTT check, send a numbered message to a responding RF station and check its acknowledgment. Inspect input levels and PTT in the modem configuration tool.</p></details>
 <div><button id="save-tnc-fields">Save port settings</button><span id="tnc-save-status" role="status"></span><button id="tnc-connect">Connect TNC</button><button id="tnc-stop">Disconnect</button></div>
 </details><details id="field-options"><summary>Map and field settings</summary>
+<label>Keep screen awake<select id="screen-awake" aria-describedby="awake-status">
+<option value="always">Always while viewing the map</option>
+<option value="charging" selected>Only while charging</option>
+<option value="system">Follow Android screen timeout</option>
+</select></label><output id="awake-status" role="status">Applies while viewing the map or directions.</output>
 <div class="row"><button id="save-home">Set home at map center</button><button id="go-home">Return home</button></div><p id="home-status"></p><label><input id="home-start" type="checkbox"> Start map at home</label>
 <label><input id="crosshair" type="checkbox"> Center crosshair and coordinates</label><label><input id="grid-lines" type="checkbox"> Maidenhead grid lines</label><label><input id="gps-grid" type="checkbox"> Show GPS grid and UTC</label>
 <label>Station symbol size<select id="symbol-size"><option value="24">Standard</option><option value="32">Large</option><option value="40">Extra large</option></select></label>

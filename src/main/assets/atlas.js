@@ -6,7 +6,7 @@ const atlas=(()=>{
  const titles={search:"Search results",place:"Selected place",trip:"Directions",station:"Station details",stations:"Heard stations",messages:"Messages",tools:"Field tools",offline:"Offline maps"};
  function show(name){
   const restoringMap=["stations","messages"].includes(panel) && !["stations","messages"].includes(name);
-  panel=name;el("workspace").dataset.screen=name;el("search-bar").hidden=!["tools","search"].includes(name);Radio.panelOpen(name!=="map");el("sheet").hidden=name==="map";el("sheet-title").textContent=titles[name]||"";
+  panel=name;el("workspace").dataset.screen=name;el("search-bar").hidden=!["tools","search"].includes(name);Radio.panelOpen(name!=="map",["map","place","station","trip","search"].includes(name));el("sheet").hidden=name==="map";el("sheet-title").textContent=titles[name]||"";
   document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==name);
   document.querySelectorAll("[data-nav]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.nav===name||b.dataset.nav==="map"&&["place","trip","search","station"].includes(name))));
   el("sheet").scrollTop=0;
