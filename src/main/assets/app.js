@@ -150,7 +150,7 @@ function xy(p){return mapView.screen(p);}
 function draw(){if(!roads || !map.clientWidth || !map.clientHeight)return;const ratio=Math.min(3,window.devicePixelRatio||1),w=Math.round(map.clientWidth*ratio),h=Math.round(map.clientHeight*ratio);
  if(map.width!==w||map.height!==h){map.width=w;map.height=h;}
  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,map.clientWidth,map.clientHeight);ctx.font="bold 12px sans-serif";
- const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)drawPoint(name,p);if(el("pos-visible").checked)for(const p of posPoints)drawPoint(p.name,p);fieldMap.paint();paintDownloadArea();}
+ const baseReady=mapView.tiles();estimateDownload();function line(a,b){ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));}ctx.beginPath();if(!baseReady)for(const [a,b] of roads)line(a,b);ctx.strokeStyle="#adb8a8";ctx.lineWidth=3;ctx.stroke();ctx.beginPath();for(let i=1;i<path.length;i++)line(path[i-1],path[i]);ctx.strokeStyle="#176ca5";ctx.lineWidth=5;ctx.stroke();paintTrail(line);atlas.markers();if(fix){const [x,y]=xy(fix);ctx.fillStyle=atlas.fresh()?"#005db8":"#626968";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillText(atlas.fresh()?"My location":"Last fix · "+atlas.since(fix.time),x+8,y);}for(const [name,p] of stations)if(mapAllows(p))drawPoint(name,p);if(el("pos-visible").checked)for(const p of posPoints)drawPoint(p.name,p);fieldMap.paint();paintDownloadArea();}
 function callsign(id){return el(id).value.trim().toUpperCase();}
 let selectedChat=null,pendingMessage=null, nextSendRequest=0;
 const chatPage=Date.now().toString(36);
@@ -273,7 +273,7 @@ el("location-service").value=Radio.locationSearchUrl();el("save-location-service
  const error=Radio.setLocationSearchUrl(el("location-service").value);el("location-service-status").textContent=error||"Search service saved.";
 };el("importer").onclick=()=>Radio.region();mapView.install();installFieldTools();
 el("my-location").onclick=()=>{stopFollowing();coRequest=false;setCameraFeedback("Getting your location…","request");Radio.locateMap();};
-el("connect").onclick=()=>{if(!["host","port","pass"].every(id=>el(id).reportValidity())||!saveCall())return;for(const id of ["host","port","pass"])Radio.save("is-"+id,el(id).value);Radio.save("is-account",callsign("call"));el("status").textContent="Connecting…";Radio.connect(el("host").value,+el("port").value,callsign("call"),el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
+el("connect").onclick=()=>{if(!saveReceive()||!el("pass").reportValidity()||!saveCall())return;Radio.save("is-pass",el("pass").value);Radio.save("is-account",callsign("call"));el("status").textContent="Connecting…";Radio.connect(el("host").value.trim(),+el("port").value,callsign("call"),el("pass").value,center.lat,center.lon);};el("stop").onclick=()=>Radio.disconnect();
 el("message").oninput=()=>{el("chat-status").textContent="";};
 el("chat-compose").onsubmit=event=>{event.preventDefault();queueMessage();};
 el("peer").oninput=()=>el("peer").setCustomValidity("");
@@ -386,6 +386,7 @@ function saveCall(){
 el("call").addEventListener("input",()=>{el("call").setCustomValidity("");el("call-status").textContent=""});
 el("save-call").onclick=()=>{if(saveCall())el("call").blur()};
 for(const id of ["host","port","pass"])el(id).value=Radio.read("is-"+id)||el(id).defaultValue;
+installReceive();
 function keyboardAction(id,hint,action){
  const input=el(id);input.enterKeyHint=hint;
  input.addEventListener("keydown",event=>{

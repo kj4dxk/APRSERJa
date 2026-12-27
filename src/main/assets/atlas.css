@@ -82,3 +82,15 @@ header[data-alert=true]{background:#773819}
 #beacon-symbol-state{display:block;margin:6px 0;font-size:14px}
 #symbol-picker .row button{flex:1}
 @media(max-height:480px){#symbol-list{height:100px}#symbol-picker h2{display:none}}
+#map-symbols{margin:auto auto 0;width:min(100%,520px);max-height:95dvh;border:0;border-radius:18px 18px 0 0;padding:12px;background:var(--paper);color:var(--ink)}
+#map-symbols::backdrop{background:#0007}
+#map-symbols h2{font-size:18px;margin:0}
+#map-groups{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}
+#map-symbol-list{height:clamp(92px,32dvh,320px);overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:4px;align-content:start;margin:6px 0}
+#map-symbol-list button{display:flex;align-items:center;gap:5px;text-align:left;padding:4px;font-size:14px;overflow-wrap:anywhere}
+#map-symbol-list img{flex-shrink:0}
+#map-symbols button[aria-pressed=true]{background:#075985;color:white;border-color:#38bdf8}
+#map-symbols button[aria-pressed=true]::before{content:"\2713"}
+#map-symbols .row button,#range-fields .row>*{flex:1;min-width:0}
+#is-save,#map-filter-status,#map-selection,#is-description{display:block;margin:6px 0;font-size:14px;overflow-wrap:anywhere}
+#map-symbols .row{position:sticky;bottom:0;background:var(--paper)}

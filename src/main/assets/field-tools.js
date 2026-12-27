@@ -37,13 +37,14 @@ function startFollowing(name,both){
  updateFollow();atlas.show("map");atlas.cameraButton();atlas.remember();draw();
 }
 function paintTrail(line){
- if(!followCall||trailCall!==followCall||trail.length<2)return;
+ if(!followCall||!mapAllows(stations.get(followCall))||trailCall!==followCall||trail.length<2)return;
  ctx.beginPath();for(let i=1;i<trail.length;i++)line(trail[i-1],trail[i]);
  ctx.strokeStyle="#7b328c";ctx.lineWidth=2;ctx.stroke();
 }
 function stationMenu(x,y){
  const hits=[];
  for(const [name,p] of stations){
+  if(!mapAllows(p))continue;
   const [sx,sy]=xy(p),dx=x-sx,dy=y-sy;
   if(Math.hypot(dx,dy)<=Math.max(23,fieldMap.size()/2+4) || (dx>=10 && dx<=fieldMap.size()/2+9+ctx.measureText(name).width && Math.abs(dy)<=14))
    hits.push({name,distance:Math.hypot(dx,dy)});

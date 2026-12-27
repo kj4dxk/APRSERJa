@@ -218,10 +218,20 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
 
     private var internetWrites = java.util.concurrent.atomic.AtomicLong()
     private var centerStartupFilter=false
+    private var activeFilter=ReceiveSettings()
     @JvmOverloads fun connect(host: String, port: Int, call: String, pass: String, lat: Double, lon: Double, startup:Boolean=false) {
         scope.launch {
+            val filter = try {
+                val saved=preferences.all
+                ReceiveSettings((saved["is-radius"] as? String)?.toIntOrNull() ?: 100,
+                    saved["is-mode"] as? String ?: "range", saved["is-terms"] as? String ?: "")
+            } catch (_: IllegalArgumentException) {
+                event("status","Check APRS-IS radius and filter terms")
+                return@launch
+            }
             val config = try {
                 AprsIsConfig(call, pass, host.trim(), port, lat, lon,
+                    radiusKm=filter.km, filterMode=filter.mode, customFilter=filter.terms,
                     application = "APRSERJa", applicationVersion = BuildConfig.VERSION_NAME)
             } catch (_: IllegalArgumentException) {
                 event("status", "Check callsign, server, port and passcode")
@@ -233,7 +243,8 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             stopInternet()
             val next = AprsIsClient()
             internetAccount=call
-            centerStartupFilter=startup
+            activeFilter=filter
+            centerStartupFilter=startup && filter.mode=="range"
             client = next
             val internetRepository=object : ChatRepository by store {
                 override suspend fun pending(account: String): List<PendingChat> {
@@ -457,7 +468,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         val fix=latestFix?.fix ?: return
         if(System.currentTimeMillis()-fix.timeMillis !in 0..30000)return
         val current=client ?: return
-        current.receiveFilter.value=org.aprsfoundation.core.AprsFilters.compose(internetAccount,fix.latitude,fix.longitude,100)
+        current.receiveFilter.value=activeFilter.compose(internetAccount,fix.latitude,fix.longitude)
         centerStartupFilter=false
     }
 

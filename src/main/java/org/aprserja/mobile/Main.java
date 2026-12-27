@@ -365,6 +365,11 @@ public class Main extends Activity {
         while((n=in.read(buf))!=-1){if(out.size()+n>4000000)throw new IOException("Choose an OSM XML extract under 4 MB");out.write(buf,0,n);}
         return out.toString("UTF-8");
     }
+    @JavascriptInterface public boolean saveReceiveFilter(String host,String port,int km,String unit,String mode,String terms){
+        if(!ReceiveSettings.valid(km,mode,terms) || !("mi".equals(unit)||"km".equals(unit)))return false;
+        return getSharedPreferences("radio",0).edit().putString("is-host",host).putString("is-port",port).putString("is-radius",String.valueOf(km))
+            .putString("is-unit",unit).putString("is-mode",mode).putString("is-terms",terms).commit();
+    }
     @JavascriptInterface public String read(String key){return getSharedPreferences("radio",0).getString(key,"");}
     @JavascriptInterface public boolean save(String key,String value){return getSharedPreferences("radio",0).edit().putString(key,value).commit();}
     @JavascriptInterface public String sample(){try(InputStream in=getAssets().open("boston.osm")){return readRegion(in);}catch(Exception e){return "";}}

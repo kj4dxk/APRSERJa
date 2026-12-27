@@ -225,4 +225,5 @@
   summary();picker.close();
  };
  summary();
+ installMapChooser(choices,fill,label);
 })();
