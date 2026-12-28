@@ -1,6 +1,7 @@
-# APRSERJa 2026.12.28.0751
+# APRSERJa 2026.12.28.0817
 
-- Choose Stations → Sort → Distance to see nearby stations first. The app remembers your choice and shows miles or kilometers using your APRS-IS radius units.
-- The list follows your current GPS position. When there is no fresh fix, it identifies the map center as the reference. Stations without positions remain searchable at the end.
+- Open Stations and select Radio, Direct RF, APRS-IS, or Other TNC to filter by the latest position source. Choose All sources to reset.
+- Forwarded Internet and third-party reports stay visible without being counted as direct RF. Old radio positions now expire even while the modem is quiet.
+- APRS-IS position beacons now signal messaging capability and keep your selected symbol.
 
-Download APRSERJa.apk and install over your existing copy to keep your settings.
+Download APRSERJa.apk and install it over your existing copy to retain your settings.
