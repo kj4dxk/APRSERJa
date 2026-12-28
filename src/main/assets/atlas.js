@@ -28,7 +28,7 @@ const atlas=(()=>{
    if(!call.toUpperCase().includes(query))return false;
    const via=entry(call).source||"";
    return source==="all" || (source==="rf" && via.startsWith("RF")) ||
-    (source==="direct" && via==="RF · direct") || (source==="is" && via==="APRS-IS") ||
+    (source==="direct" && via.startsWith("RF · direct")) || (source==="is" && via==="APRS-IS") ||
     (source==="other" && via.startsWith("TNC"));
   }).sort();
   const heard=p=>Math.max(p.heard||0,p.weatherAt||0,p.telemetryAt||0);

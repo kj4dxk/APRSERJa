@@ -18,8 +18,20 @@ public class Smoke extends Instrumentation {
         return output.toByteArray();
     }
     public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
+    private WebView findBrowser(android.view.View view){
+        if(view instanceof WebView) return (WebView)view;
+        if(view instanceof android.view.ViewGroup){
+            android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                WebView child=findBrowser(group.getChildAt(i));
+                if(child!=null)return child;
+            }
+        }
+        return null;
+    }
     String js(String script)throws Exception{
         CompletableFuture<String> result=new CompletableFuture<>();
+        if(web==null)throw new IOException("WebView not ready");
         runOnMainSync(()->web.evaluateJavascript(script,result::complete));
         return result.get(8,TimeUnit.SECONDS);
     }
@@ -34,7 +46,7 @@ public class Smoke extends Instrumentation {
         AprsTnc fixture = new AprsTnc(AprsTnc.Protocol.valueOf(protocol), 0);
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             server.setSoTimeout(8000);
-            js("el('call').value='" + call + "';el('peer').value='N0XYZ';history();" +
+            js("el('call').value='" + call + "';openChat('N0XYZ');" +
                 "el('tnc-kind').value='tcp';showTncFields();el('tnc-protocol').value='" + protocol +
                 "';showTncProtocol();el('tnc-host').value='127.0.0.1';el('tnc-port').value=" + server.getLocalPort() +
                 ";el('tnc-path').value='WIDE1-1';el('tnc-tx').checked=" + transmit + ";el('tnc-connect').click()");
@@ -120,7 +132,8 @@ public class Smoke extends Instrumentation {
                 }
             }
             Main a=(Main)startActivitySync(new Intent(c,Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            web=(WebView)((android.view.ViewGroup)a.findViewById(android.R.id.content)).getChildAt(0);
+            runOnMainSync(()->web=findBrowser(a.findViewById(android.R.id.content)));
+            if(web==null)throw new IOException("No WebView in main activity");
             await("typeof roads!=='undefined' && roads.length>0");
             if(phase.equals("pos")){
                 File overlay=new File(c.getCacheDir(),"fixture.pos");
@@ -153,6 +166,37 @@ public class Smoke extends Instrumentation {
                      } finally { [driving,driveWays,restrictions]=saved; }
                     })()
                     """);
+            }else if(phase.equals("dual-band")){
+                var codec=new AprsTnc(AprsTnc.Protocol.KISS,0);
+                try(ServerSocket vhf=new ServerSocket(0,2,InetAddress.getByName("127.0.0.1"));
+                    ServerSocket hf=new ServerSocket(0,2,InetAddress.getByName("127.0.0.1"))){
+                    vhf.setSoTimeout(12000);hf.setSoTimeout(12000);
+                    js("el('call').value='N0MIX';el('tnc-kind').value='tcp';el('tnc-protocol').value='KISS';showTncFields();el('tnc-host').value='127.0.0.1';el('tnc-port').value="+vhf.getLocalPort()+";el('tnc-path').value='WIDE1-1';el('tnc-tx').checked=true;el('tnc-connect').click()");
+                    try(Socket v=vhf.accept()){
+                        await("el('tnc-status').textContent.includes('transmit enabled')");
+                        js("el('tnc-band').value='hf';el('tnc-band').onchange();el('tnc-host').value='127.0.0.1';el('tnc-port').value="+hf.getLocalPort()+";el('tnc-tx').checked=true;el('tnc-connect').click()");
+                        await("el('tnc-conflict').textContent.includes('receive only')");
+                        js("el('tnc-tx').checked=false;el('tnc-connect').click()");
+                        try(Socket h=hf.accept()){
+                            await("el('hf-status').textContent.includes('receive only')");
+                            v.getOutputStream().write(codec.encode(new RadioPacket("N1VHF","APRS",java.util.Collections.emptyList(),"!4221.30N/07103.60W>VHF")));
+                            h.getOutputStream().write(codec.encode(new RadioPacket("N1HF","APRS",java.util.Collections.emptyList(),"!4221.30N/07103.60W>HF")));
+                            await("stations.get('N1VHF')?.source?.endsWith('VHF') && stations.get('N1HF')?.source?.endsWith('· HF')");
+                            h.close();
+                            await("el('hf-status').textContent.includes('retry')");
+                            try(Socket again=hf.accept()){
+                                await("el('hf-status').textContent.includes('receive only')");
+                                js("el('tnc-stop').click()");
+                                await("el('hf-status').textContent==='Disconnected'");
+                            }
+                            v.setSoTimeout(5000);
+                            v.getOutputStream().write(codec.encode(AprsTnc.Companion.message("N2RF","N0MIX","still here","84",java.util.Collections.emptyList())));
+                            if(!readPacket(v.getInputStream(),codec).getPayload().endsWith(":ack84"))throw new IOException("Lost VHF ACK");
+                            js("el('tnc-band').value='vhf';el('tnc-band').onchange();el('tnc-stop').click()");
+                            await("el('tnc-status').textContent==='Disconnected' && el('tnc-path').value==='WIDE1-1' && Radio.read('hf-tnc-port')!==Radio.read('tnc-port')");
+                        }
+                    }
+                }
             }else if(phase.equals("mixed-radio")){
                 var fixture=new AprsTnc(AprsTnc.Protocol.KISS,0);
                 try(ServerSocket internet=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));

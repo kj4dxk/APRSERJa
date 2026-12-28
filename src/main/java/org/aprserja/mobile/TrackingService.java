@@ -95,7 +95,7 @@ public final class TrackingService extends Service {
 
     @Override public void onDestroy() {
         stopGps();
-        if(radioActive) app.aprs.disconnectRadio();
+        if(radioActive) { app.aprs.disconnectRadio(false); app.aprs.disconnectRadio(true); }
         super.onDestroy();
     }
 

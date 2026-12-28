@@ -194,13 +194,18 @@ function receive(type,data){
  if(type==="positionsStatus"){el('pos-description').textContent=data;return;}
  if(type==="setupReading"){el("setupReading").textContent+=" · "+data;return;}
  if(type==="networkTnc"){const [name,host,port]=JSON.parse(data),b=document.createElement("button");b.textContent=name+" · "+host+" · "+port;b.onclick=()=>{el("tnc-kind").value="tcp";el("tnc-protocol").value="KISS";showTncFields();el("tnc-host").value=host;el("tnc-port").value=port;};el("found").append(b);return;}
- if(type==="tncStatus"){el("radio-state").textContent=el("tnc-status").textContent=data;return;}
+ if(type==="tncStatus"||type==="hfStatus"){
+  el(type==="hfStatus"?"hf-status":"tnc-status").textContent=data;
+  el("radio-state").textContent="VHF · "+el("tnc-status").textContent+" / HF · "+el("hf-status").textContent;
+  return;
+ }
+ if(type==="tncConflict"){el("tnc-conflict").textContent=data;return;}
  if(type==="tracking"){el("tracking-state").textContent=data==="on"?"GPS tracking":"GPS off";el("gps").textContent=data==="on"?"Stop GPS":"Start GPS";return;}
  if(type==="diagnostic"){el("diagnostic").textContent=data;return;}
  if(type==="tncDevices"){
   const {kind,devices}=JSON.parse(data);
   if(kind!==el("tnc-kind").value)return;
-  const selected=el("tnc-device").value || Radio.read("tnc-device-"+kind);
+  const selected=el("tnc-device").value || Radio.read(tncKey("tnc-device-"+kind));
   el("tnc-device").replaceChildren(...devices.map(({name,id})=>new Option(name,id)));
   if(devices.some(device=>device.id===selected))el("tnc-device").value=selected;
   el("tnc-devices-status").textContent=devices.length?"":kind==="usb"?"Attach a supported USB serial TNC.":kind==="ble"?"No nearby KISS BLE TNC found.":"Pair your Bluetooth Classic TNC in Android Settings.";
@@ -304,10 +309,27 @@ function distanceToSegment(point,a,b){
  return 111.2*Math.hypot(x+t*dx,y+t*dy);
 }
 const tncSettings=["tnc-kind","tnc-protocol","tnc-baud","tnc-host","tnc-port","tnc-channel","tnc-path"];
-for(const id of tncSettings){
- const saved=Radio.read(id);
- if(saved)el(id).value=saved;
+const editingHF=()=>el("tnc-band").value==="hf";
+const tncKey=id=>(editingHF()?"hf-":"")+id;
+const portDefaults=Object.fromEntries(tncSettings.map(id=>[id,el(id).value]));
+const tncDrafts={};
+let editedBand="vhf";
+function loadBand(){
+ const hf=editingHF(), band=el("tnc-band").value;
+ const defaults=hf?{...portDefaults,"tnc-kind":"tcp","tnc-port":"","tnc-path":""}:portDefaults;
+ for(const id of tncSettings)el(id).value=tncDrafts[band]?.[id]??(Radio.read(tncKey(id))||defaults[id]);
+ editedBand=band;
+ el("hf-tip").hidden=!hf;
+ el("tnc-tx").checked=false;
+ el("tnc-connect").textContent=hf?"Connect HF":"Connect VHF";
+ el("tnc-stop").textContent=hf?"Disconnect HF":"Disconnect VHF";
+ el("tnc-save-status").textContent=el("tnc-conflict").textContent="";
+ showTncFields();
 }
+el("tnc-band").onchange=()=>{
+ tncDrafts[editedBand]=Object.fromEntries(tncSettings.map(id=>[id,el(id).value]));
+ loadBand();
+};
 function showTncProtocol(){
  const kind=el("tnc-kind").value, protocol=el("tnc-protocol");
  for(const option of protocol.options){
@@ -339,20 +361,21 @@ el("tnc-refresh").onclick=()=>{
  el("tnc-devices-status").textContent=kind==="ble"?"Scanning for nearby KISS TNCs…":"Refreshing devices…";
  Radio.listTncDevices(kind);
 };
-el("tnc-stop").onclick=()=>Radio.disconnectTnc();
+el("tnc-stop").onclick=()=>Radio.disconnectTnc(editingHF());
 el("tnc-connect").onclick=()=>{
  const call=callsign("call"),kind=el("tnc-kind").value,device=el("tnc-device").value;
  const channel=el("tnc-channel"),port=el("tnc-port"),protocol=el("tnc-protocol").value;
  if((protocol!=="TNC2"&&(!channel.value||!channel.reportValidity()))||(kind==="tcp"&&(!port.value||!port.reportValidity())))return;
  if(kind!=="tcp"&&!device){el("tnc-devices-status").textContent="Refresh and select a TNC device.";return;}
  Radio.save("call",call);
- for(const id of tncSettings)Radio.save(id,el(id).value);
- if(kind==="bluetooth")Radio.save("tnc-device-"+kind,device);
+ for(const id of tncSettings)Radio.save(tncKey(id),el(id).value);
+ if(kind==="bluetooth")Radio.save(tncKey("tnc-device-"+kind),device);
  el("call").value=call;
  history();
- Radio.connectTnc(kind,protocol,device,el("tnc-host").value,+port.value,+el("tnc-baud").value,protocol==="TNC2"?0:+channel.value,call,el("tnc-path").value,el("tnc-tx").checked);
+ el("tnc-conflict").textContent="";
+ Radio.connectTnc(editingHF(),kind,protocol,device,el("tnc-host").value,+port.value,+el("tnc-baud").value,protocol==="TNC2"?0:+channel.value,call,el("tnc-path").value,el("tnc-tx").checked);
 };
-showTncFields();
+loadBand();
 
 el("discover").onclick=()=>{el("found").replaceChildren();Radio.discoverNetwork();};
 el("beacon").value=Radio.read("beacon")||"off";
@@ -360,7 +383,7 @@ el("beacon").onchange=()=>Radio.save("beacon",el("beacon").value);
 el("gpx").checked=Radio.read("gpx")!=="off";
 el("gpx").onchange=()=>Radio.save("gpx",el("gpx").checked?"on":"off");
 
-el("setupQuery").onclick=()=>{el("setupReading").textContent="Mobilinkd query";Radio.querySetup();};
+el("setupQuery").onclick=()=>{el("setupReading").textContent="Mobilinkd query";Radio.querySetup(editingHF());};
 
 el("exportGpx").onclick=()=>Radio.exportGpx();
 el('pos-import').onclick=()=>Radio.importPositions();
@@ -403,7 +426,7 @@ el("tnc-panel").addEventListener("input",()=>{el("tnc-save-status").textContent=
 el("save-tnc-fields").onclick=()=>{
  const fields=tncSettings.map(el);
  if(!fields.filter(field=>field.getClientRects().length).every(field=>field.reportValidity()))return;
- const saved=fields.every(field=>Radio.save(field.id,field.value));
+ const saved=fields.every(field=>Radio.save(tncKey(field.id),field.value));
  el("tnc-save-status").textContent=saved?"Port settings saved":"Could not save all port settings";
  if(saved)document.activeElement?.blur();
 };

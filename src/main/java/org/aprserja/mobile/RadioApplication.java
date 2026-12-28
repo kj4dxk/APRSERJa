@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 public final class RadioApplication extends Application {
-    private static final Set<String> STATE=new java.util.HashSet<>(java.util.Arrays.asList("status","tncStatus","stations","gps","tracking","gpsAvailability","diagnostic","regionReady","history","inbox","beaconResult","downloadStatus"));
+    private static final Set<String> STATE=new java.util.HashSet<>(java.util.Arrays.asList("status","tncStatus","hfStatus","stations","gps","tracking","gpsAvailability","diagnostic","regionReady","history","inbox","beaconResult","downloadStatus"));
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinkedHashMap<String,String> latest=new LinkedHashMap<>();
     private BiConsumer<String,String> screen;

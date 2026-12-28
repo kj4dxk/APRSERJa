@@ -73,26 +73,39 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     private var internetAccount=""
     private var client: AprsIsClient? = null
     private var internetChat: ChatSession? = null
-    private var radioChat: ChatSession? = null
-    private var radioAccount = ""
+    private inner class Band(val label:String, val statusKey:String) {
+        var chat: ChatSession? = null
+        var account = ""
+        var link: TncLink? = null
+        var job: Job? = null
+        var request = 0L
+        var pendingRequest = 0L
+        var name = ""
+        var endpoint = ""
+        var tx = false
+        var positions = emptyList<Pair<AprsStation,String>>()
+        fun status(value:String) = event(statusKey,value)
+        fun report(value:String) = event("diagnostic","$label · $value")
+    }
+    private val bands = listOf(Band("VHF","tncStatus"),Band("HF","hfStatus"))
+    private val output get() = bands.singleOrNull { it.tx }
+    private val tnc get() = output?.link
+    private val radioAccount get() = output?.account.orEmpty()
     private val rfReadings = StationReadings()
     private val internetReadings = StationReadings()
-    private var rfStations=emptyList<Pair<AprsStation,String>>()
     private var internetStations=emptyList<AprsStation>()
     private var observers: Job? = null
     private val tncDevices = AndroidTncDevices(context.applicationContext)
-    private var tnc: TncLink? = null
-    private var tncJob: Job? = null
     private var discovery: Job? = null
     private var internetRequest = 0L
-    private var radioRequest = 0L
 
-    private var tncName=""
     private val callsignListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         if(key=="call")scope.launch {
-            val link=tnc ?: return@launch
-            link.status(tncName)?.let {event("tncStatus",it)}
-            if(link.canSend())clearBeaconConnectionWarning(radioAccount)
+            for(band in bands) {
+                val link=band.link ?: continue
+                link.status(band.name)?.let(band::status)
+                if(link.canSend())clearBeaconConnectionWarning(band.account)
+            }
         }
     }
 
@@ -314,73 +327,92 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         }
     }
 
-    fun connectTnc(kind: String, protocolName: String, device: String, host: String, port: Int, baud: Int,
+    fun connectTnc(hf:Boolean, kind: String, protocolName: String, device: String, host: String, port: Int, baud: Int,
                    channel: Int, call: String, rawPath: String, transmit: Boolean) {
         scope.launch {
+            val band = bands[if(hf) 1 else 0]
             val codec = try {
+                require(kind!="tcp" || host.isNotBlank() && port in 1..65535)
                 val protocol = AprsTnc.Protocol.valueOf(protocolName)
                 require(protocol != AprsTnc.Protocol.AGW || kind == "tcp")
                 require(protocol == AprsTnc.Protocol.KISS || kind != "ble")
                 AprsTnc(protocol, channel)
             } catch (_: IllegalArgumentException) {
-                event("tncStatus", "Check the TNC protocol, connection type and radio channel")
+                band.status("Check the TNC protocol, connection type and radio channel")
                 return@launch
             }
             val path = rawPath.trim().uppercase().takeIf { it.isNotEmpty() }
                 ?.split(',')?.map { it.trim() }.orEmpty()
             if (!AprsProtocol.validCallsign(call) || !RadioPacket.address(call) || call.endsWith("-0") || path.size > 8 ||
                 path.any { !RadioPacket.address(it) || it.substringBefore('-') in listOf("TCPIP", "TCPXX", "NOGATE", "RFONLY") }) {
-                event("tncStatus", "Check the RF callsign and digipeater path")
+                band.status("Check the RF callsign and digipeater path")
                 return@launch
             }
-            val request = ++radioRequest
+            val pending = ++band.pendingRequest
             migration.await()
-            if (request != radioRequest) return@launch
-            stopRadio()
-            radioAccount=call
+            if (pending != band.pendingRequest) return@launch
+            val endpoint=if(kind=="tcp") host.trim().lowercase()+":"+port+"/"+channel else kind+":"+device
+            val other=bands.first { it!==band }
+            if(other.endpoint==endpoint || transmit && other.tx) {
+                event("tncConflict", if(other.endpoint==endpoint) "Choose a separate device or TCP channel. Already used by "+other.label
+                    else "Reconnect "+other.label+" as receive only before enabling transmit here.")
+                return@launch
+            }
+            val request=++band.request
+            stopRadio(band)
+            band.endpoint=endpoint
+            band.tx=transmit
+            band.account=call
             val stations = RadioPositions()
             val name = codec.protocol.name + " TNC"
-            tncName=name
-            tncJob = scope.launch {
+            band.name=name
+            band.job = scope.launch {
                 // Expire RF positions even while the modem is quiet or reconnecting.
                 launch {
-                    while(isActive && request==radioRequest) {
+                    while(isActive && request==band.request) {
                         delay(15_000)
                         val snapshot=stations.snapshot(System.currentTimeMillis())
-                        if(snapshot!=rfStations) { rfStations=snapshot;publishStations() }
+                        if(snapshot!=band.positions) { band.positions=snapshot;publishStations() }
                     }
                 }
                 var attempt = 0
-                while (isActive && request==radioRequest) {
-                val link = TncLink(call,AprsTnc(codec.protocol,channel),path,transmit,channel,{call==savedCallsign()}) { event("diagnostic", it) }
-                tnc = link
+                while (isActive && request==band.request) {
+                val link = TncLink(call,AprsTnc(codec.protocol,channel),path,transmit,channel,{call==savedCallsign()}) { band.report(it) }
+                band.link = link
                 val radioRepository=object : ChatRepository by store {
                     override suspend fun pending(account:String):List<PendingChat> =
-                        store.pending(account,setOf("rf","best"),internetOnlyPeers)
+                        if(transmit) store.pending(account,setOf("rf","best"),internetOnlyPeers) else emptyList()
                 }
-                radioChat = ChatSession(call, link, radioRepository, scope) { event("chatError", it) }
-                event("tncStatus", "Opening $name…")
+                band.chat = ChatSession(call, link, radioRepository, scope) { event("chatError", it) }
+                band.status("Opening $name…")
                 try {
                     val open = tncDevices.prepare(kind, device, host.trim(), port, baud)
                     link.run(open, {
                         attempt = 0
-                        event("diagnostic", link.diagnostics())
-                        link.status(name)?.let {event("tncStatus",it)}
+                        band.report(link.diagnostics())
+                        link.status(name)?.let {band.status(it)}
                         if(link.canSend())clearBeaconConnectionWarning(call)
                     }) { packet ->
                         val now = System.currentTimeMillis()
                         val snapshot = stations.receive(packet, now)
-                        withContext(Dispatchers.Main) { rfReadings.receive(packet.line(),now); rfStations=snapshot;publishStations(); event("diagnostic", link.diagnostics()) }
+                        withContext(Dispatchers.Main) {
+                            if(band.link===link) {
+                                rfReadings.receive(packet.line(),now)
+                                band.positions=snapshot
+                                publishStations()
+                                band.report(link.diagnostics())
+                            }
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    if (tnc === link && request==radioRequest && isActive) {
-                        radioChat?.close()
-                        radioChat = null
-                        tnc = null
+                    if (band.link === link && request==band.request && isActive) {
+                        band.chat?.close()
+                        band.chat = null
+                        band.link = null
                         val seconds = MobileRadio.retrySeconds(attempt++)
-                        event("tncStatus", "$name · " + (error.message ?: "connection failed") + " · retry in ${seconds}s")
+                        band.status("$name · " + (error.message ?: "connection failed") + " · retry in ${seconds}s")
                         link.close()
                         delay(seconds * 1000L)
                     } else return@launch
@@ -404,6 +436,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
 
     private fun publishStations() {
         val now = System.currentTimeMillis()
+        val rfStations=bands.flatMap { band -> band.positions.map { (point,via) -> point to (via+" · "+band.label) } }
         val stations=(rfStations + internetStations.map { it to "APRS-IS" })
             .sortedByDescending {it.first.heardAtMillis}.distinctBy {it.first.callsign}
         val points = JSONArray()
@@ -555,10 +588,10 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         }
     }
 
-    fun querySetup() {
+    fun querySetup(hf:Boolean) {
         scope.launch {
             try {
-                checkNotNull(tnc) { "Connect a Mobilinkd KISS TNC first" }.querySetup {event("setupReading", it)}
+                checkNotNull(bands[if(hf) 1 else 0].link) { "Connect a Mobilinkd KISS TNC first" }.querySetup {event("setupReading", it)}
             } catch (e: Exception) { event("setupReading", e.message ?: "Query failed") }
         }
     }
@@ -571,17 +604,19 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         }
     }
 
-    fun disconnectRadio() {
-        scope.launch {
-            radioRequest++
-            stopRadio()
-            event("tncStatus","Disconnected")
-        }
+    // Called on the main thread. Keep the foreground service while either band is active.
+    fun disconnectRadio(hf:Boolean):Boolean {
+        val band=bands[if(hf) 1 else 0]
+        band.pendingRequest++
+        band.request++
+        stopRadio(band)
+        band.status("Disconnected")
+        return bands.none { it.job!=null }
     }
 
     fun close() {
         stopInternet()
-        stopRadio()
+        bands.forEach { stopRadio(it) }
         recorder.shutdown()
         scope.cancel()
         CoroutineScope(Dispatchers.IO).launch { store.shutdown() }
@@ -599,19 +634,19 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         publishStations()
     }
 
-    private fun stopRadio() {
-        sending?.cancel()
-        radioChat?.close()
-        radioChat=null
-        val job=tncJob
-        val link=tnc
-        tncJob=null
-        tnc=null
-        job?.cancel()
-        link?.close()
-        radioAccount=""
-        rfReadings.clear()
-        rfStations=emptyList()
+    private fun stopRadio(band:Band) {
+        if(band.tx) sending?.cancel()
+        band.chat?.close()
+        band.chat=null
+        band.job?.cancel()
+        band.job=null
+        band.link?.close()
+        band.link=null
+        band.tx=false
+        band.account=""
+        band.endpoint=""
+        band.positions=emptyList()
+        if(bands.none { it.job!=null }) rfReadings.clear()
         publishStations()
     }
 

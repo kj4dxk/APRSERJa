@@ -61,7 +61,12 @@
 <section data-panel="tools"><button id="station-setup">Station sign-in</button><button id="tools-chats">Open messages</button><button id="choose-symbol">Choose symbol</button>
 <button id="map-symbols-open">Map symbol filter</button><output id="map-filter-status" role="status"></output>
 <output id="beacon-symbol-state" role="status"></output>
-<details id="tnc-panel"><summary>Radio TNC connection</summary><p id="tnc-status" role="status">Disconnected</p>
+<details id="tnc-panel"><summary>Radio TNC connections</summary>
+  <p role="status">VHF · <span id="tnc-status">Disconnected</span><br>HF · <span id="hf-status">Disconnected</span></p>
+  <label>Edit port <select id="tnc-band"><option value="vhf">VHF · primary</option><option value="hf">HF · second radio</option></select></label>
+  <small>Connect each separately. Switching this editor leaves both running. Only one band can transmit at a time. GPS settings apply to both.</small>
+  <p id="hf-tip" hidden>Use a separate TNC or the modem’s network KISS port. For VARA HF use a dedicated VARA frequency. Leave the path empty for direct operation.</p>
+  <p id="tnc-conflict" role="alert"></p>
   <label>Connection <select id="tnc-kind"><option value="usb">USB serial</option><option value="ble">Bluetooth LE</option><option value="bluetooth">Bluetooth Classic</option><option value="tcp">TCP (network or local)</option></select></label>
   <label>Protocol <select id="tnc-protocol"><option value="KISS">KISS</option><option value="TNC2">TNC2 text</option><option value="AGW">AGWPE</option></select></label>
   <div id="tnc-device-fields"><select id="tnc-device" aria-label="TNC device"></select><button id="tnc-refresh">Refresh devices</button><p id="tnc-devices-status" role="status"></p></div>

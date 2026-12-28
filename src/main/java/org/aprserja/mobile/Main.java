@@ -211,11 +211,11 @@ public class Main extends Activity {
         });
     }
 
-    @JavascriptInterface public void connectTnc(String kind, String protocol, String device, String host, int port,
+    @JavascriptInterface public void connectTnc(boolean hf,String kind, String protocol, String device, String host, int port,
             int baud, int channel, String call, String path, boolean transmit) {
         runOnUiThread(() -> {
             TrackingService.command(this,TrackingService.RADIO_ON);
-            aprs.connectTnc(kind,protocol,device,host,port,baud,channel,call,path,transmit);
+            aprs.connectTnc(hf,kind,protocol,device,host,port,baud,channel,call,path,transmit);
             askForTrackingNotifications();
         });
     }
@@ -391,7 +391,7 @@ public class Main extends Activity {
     @JavascriptInterface public void exportGpx(){runOnUiThread(()->startActivityForResult(
         new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/gpx+xml")
             .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"APRSERJa.gpx"),2));}
-    @JavascriptInterface public void querySetup(){aprs.querySetup();}
+    @JavascriptInterface public void querySetup(boolean hf){aprs.querySetup(hf);}
     @JavascriptInterface public void discoverNetwork(){runOnUiThread(()->{
         android.net.nsd.NsdManager manager=getSystemService(android.net.nsd.NsdManager.class);
         android.net.nsd.NsdManager.DiscoveryListener listener=new android.net.nsd.NsdManager.DiscoveryListener(){
@@ -409,9 +409,8 @@ public class Main extends Activity {
         new android.os.Handler(getMainLooper()).postDelayed(()->{try{manager.stopServiceDiscovery(listener);}catch(IllegalArgumentException ignored){}},5000);
     });}
     @JavascriptInterface public void disconnect(){aprs.disconnectInternet();}
-    @JavascriptInterface public void disconnectTnc(){runOnUiThread(()->{
-        aprs.disconnectRadio();
-        TrackingService.command(this,TrackingService.RADIO_OFF);
+    @JavascriptInterface public void disconnectTnc(boolean hf){runOnUiThread(()->{
+        if(aprs.disconnectRadio(hf)) TrackingService.command(this,TrackingService.RADIO_OFF);
     });}
     @JavascriptInterface public boolean saveStation(String account,String pass){
         if(!org.aprsfoundation.core.AprsProtocol.INSTANCE.validCallsign(account)||!pass.matches("-1|[0-9]{1,5}"))return false;

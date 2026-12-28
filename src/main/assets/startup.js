@@ -32,8 +32,8 @@ function updateStrip(type,data){
  else if(type==="status")s.internet=data;
  else if(type==="mapLocation"){if(s.noticeType==="mapLocationError")s.expires=0;}
  else if(type==="tncDevices"){if(s.noticeType==="tncDeviceError")s.expires=0;}
- else if(["chatError","mapLocationError","tncDeviceError","beaconHint"].includes(type) ||
-      (["beaconResult","diagnostic","downloadStatus","tncStatus","setupReading"].includes(type) &&
+ else if(["chatError","mapLocationError","tncDeviceError","tncConflict","beaconHint"].includes(type) ||
+      (["beaconResult","diagnostic","downloadStatus","tncStatus","hfStatus","setupReading"].includes(type) &&
       /fail|error|denied|unavailable|unable|disconnect|retry|stopped|connect a|wait for|waiting for|timed out/i.test(data))){
    showStripNotice(type,type==="tncDeviceError"?JSON.parse(data).message:data);return;
  }else if(s.noticeType===type || type==="beaconResult" && s.noticeType==="beaconHint")s.expires=0;
