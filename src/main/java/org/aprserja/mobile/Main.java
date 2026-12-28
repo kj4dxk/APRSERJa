@@ -53,6 +53,18 @@ public class Main extends Activity {
             new org.aprsfoundation.core.AprsFix(lat,lon,0L,0.0),
             new org.aprsfoundation.core.AprsFix(targetLat,targetLon,0L,0.0));
     }
+    // Pass a flat coordinate array once per refresh, never cross the WebView bridge in a comparator.
+    @JavascriptInterface public String stationDistances(double lat,double lon,double[] coordinates){
+        if(coordinates==null || coordinates.length%2!=0)return "[]";
+        double[] distances=new double[coordinates.length/2];
+        for(int i=0;i<distances.length;i++){
+            try {
+                double meters=distanceMeters(lat,lon,coordinates[i*2],coordinates[i*2+1]);
+                distances[i]=Double.isFinite(meters)?meters:-1;
+            } catch(IllegalArgumentException invalid){distances[i]=-1;}
+        }
+        return java.util.Arrays.toString(distances);
+    }
     @JavascriptInterface public boolean unlimitedMaps(){return session.maps.unlimited();}
     @JavascriptInterface public void earlierChat(String call,String peer,String group){aprs.earlier(call,peer,group);}
     @JavascriptInterface public void estimateTiles(double lat,double lon,double world,int w,int h,int low,int high,int miles,String request){

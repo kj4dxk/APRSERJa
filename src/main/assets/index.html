@@ -16,7 +16,9 @@
 <section data-panel="stations" hidden aria-labelledby="sheet-title">
  <input id="station-search" type="search" aria-label="Search heard stations" placeholder="Search by callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
  <p id="station-empty" role="status" hidden></p>
- <div class="row"><label>Sort <select id="station-sort"><option value="call">Callsign</option><option value="recent">Most recent</option></select></label><label>Second line <select id="station-secondary"><option value="time">Heard time</option><option value="coordinates">Coordinates</option><option value="comment">Comment</option><option value="source">Source</option><option value="none">None</option></select></label></div><ul id="station-list" aria-label="Heard stations"></ul>
+ <div class="row"><label>Sort <select id="station-sort"><option value="call">Callsign</option><option value="recent">Most recent</option><option value="distance">Distance</option></select></label><label>Second line <select id="station-secondary"><option value="time">Heard time</option><option value="coordinates">Coordinates</option><option value="comment">Comment</option><option value="source">Source</option><option value="none">None</option></select></label></div>
+ <small id="station-origin" hidden></small>
+ <ul id="station-list" aria-label="Heard stations"></ul>
  <label>Callsign labels <select id="density"><option value="auto">As space permits</option><option value="all">All</option><option value="selected">Selected only</option></select></label>
 </section>
 <section data-panel="messages" hidden aria-labelledby="sheet-title">

@@ -15,6 +15,10 @@ const atlas=(()=>{
   if(restoringMap && followCall)updateFollow();
   draw();
  }
+ let distanceTimer;
+ function locationChanged(){
+  if(panel==="stations" && el("station-sort").value==="distance")renderStations();
+ }
  function renderStations(){
   if(panel!=="stations")return;
   const query=el("station-search").value.trim().toUpperCase();
@@ -22,6 +26,22 @@ const atlas=(()=>{
   const entry=call=>stations.get(call)||unpositioned.get(call);
   const heard=p=>Math.max(p.heard||0,p.weatherAt||0,p.telemetryAt||0);
   if(el("station-sort").value==="recent")matches.sort((a,b)=>heard(entry(b))-heard(entry(a))||a.localeCompare(b));
+  clearTimeout(distanceTimer);
+  const byDistance=el("station-sort").value==="distance",originLabel=el("station-origin");
+  originLabel.hidden=!byDistance;
+  const distances=new Map(),miles=el("is-unit").value==="mi";
+  if(byDistance){
+   const gps=fresh(),origin=gps?fix:center;
+   originLabel.textContent=gps?"Nearest first · From your GPS position":"Nearest first · From map center (no current GPS fix)";
+   if(gps)distanceTimer=setTimeout(locationChanged,Math.max(1,fix.time+60001-Date.now()));
+   const calls=matches.filter(call=>stations.has(call)),coords=[];
+   for(const call of calls){const p=stations.get(call);coords.push(p.lat,p.lon);}
+   if(calls.length){
+    const meters=JSON.parse(Radio.stationDistances(origin.lat,origin.lon,coords));
+    meters.forEach((d,i)=>{if(d>=0)distances.set(calls[i],d);});
+   }
+   matches.sort((a,b)=>(distances.get(a)??Infinity)-(distances.get(b)??Infinity)||a.localeCompare(b));
+  }
   const title="Heard stations · "+(query?matches.length+" of ":"")+(stations.size+unpositioned.size);
   el("sheet-title").textContent=title;
   const list=el("station-list"),empty=el("station-empty");
@@ -32,6 +52,12 @@ const atlas=(()=>{
     if(point){center=point;el("follow").checked=false;}stopFollowing();
     el("target-call").replaceChildren(new Option(call,call));stationDetails();show("station");
    };
+   if(byDistance){
+    const d=distances.get(call),label=document.createElement("span");
+    label.style.cssFloat="right";
+    label.textContent=d===undefined?"No position":(d/(miles?1609.344:1000)).toFixed(1)+(miles?" mi":" km");
+    button.append(label);
+   }
    const p=entry(call);
    const secondary={time:heard(p)?new Date(heard(p)).toLocaleTimeString():"",coordinates:Number.isFinite(p.lat)?p.lat.toFixed(5)+", "+p.lon.toFixed(5):"",comment:p.comment,source:p.source}[el("station-secondary").value];
    if(secondary){const sub=document.createElement("small");sub.style.display="block";sub.textContent=secondary;button.append(sub);}
@@ -273,7 +299,7 @@ const atlas=(()=>{
   el("station-nav").onclick=()=>{const p=stations.get(el("target-call").value);if(p){pick(p,p.name,p.name);plan("drive");}};
   for(const id of ["station-sort","station-secondary"]){
    const field=el(id);field.value=localStorage[id]||field.value;
-   field.onchange=()=>{localStorage[id]=field.value;renderStations();};
+   field.onchange=()=>{localStorage[id]=field.value;el("station-list").scrollTop=0;renderStations();};
   }
   el("station-search").oninput=()=>{el("station-list").scrollTop=0;renderStations();};
   el("camera-mode").onclick=()=>{if(resumeCamera&&!followCall){startFollowing(resumeCamera.name,resumeCamera.both);draw();}else show("stations");};
@@ -282,5 +308,5 @@ const atlas=(()=>{
   setInterval(()=>{if(fix)draw();},30000);
   show("map");if(!Radio.hasImportedRegion())restore();
  }
- return {removed(name){localStorage.areaFrames=JSON.stringify(entries().filter(a=>a.name!==name));areas();mapView.refreshOffline();},show,pick,install,renderStations,update,resultFix,fixError,restore,remember,fresh,since,pausedCamera,cameraButton,label,markers,downloaded,verifyCoverage,setCoverageFrame,coverageResult,back(){if(el("map-symbols").open){el("map-symbols").close();return true;}if(el("symbol-picker").open){el("symbol-picker").close();return true;}if(panel==="map")return false;if(panel==="messages" && !el("qso-panel").hidden)showMessagesInbox();else closePanel();return true;},selectCall(name){selectedCall=name;}};
+ return {removed(name){localStorage.areaFrames=JSON.stringify(entries().filter(a=>a.name!==name));areas();mapView.refreshOffline();},show,pick,install,renderStations,locationChanged,update,resultFix,fixError,restore,remember,fresh,since,pausedCamera,cameraButton,label,markers,downloaded,verifyCoverage,setCoverageFrame,coverageResult,back(){if(el("map-symbols").open){el("map-symbols").close();return true;}if(el("symbol-picker").open){el("symbol-picker").close();return true;}if(panel==="map")return false;if(panel==="messages" && !el("qso-panel").hidden)showMessagesInbox();else closePanel();return true;},selectCall(name){selectedCall=name;}};
 })();

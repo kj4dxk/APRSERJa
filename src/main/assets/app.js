@@ -250,14 +250,14 @@ function receive(type,data){
   return;
  }
  if(type==="mapLocation"){
-  fix=JSON.parse(data);const requestedForCoFollow=coRequest;coRequest=false;
+  fix=JSON.parse(data);atlas.locationChanged();const requestedForCoFollow=coRequest;coRequest=false;
   if(atlas.resultFix()){draw();return;}
   if(followCall){updateFollow();setCameraFeedback(el("follow-state").textContent,"follow");}
   else if(!requestedForCoFollow){center=fix;setCameraFeedback("Centered on your location","center");}
   draw();return;
  }
  if(type==="mapLocationError"){coRequest=false;if(data.includes("Allow location"))clearInterval(coTimer);atlas.fixError(data);setCameraFeedback(data,"error");return;}
- if(type==="gps"){fix=JSON.parse(data);if(!el("station-menu").hidden)stationDetails();if(followCall)updateFollow();else if(el("follow").checked)center=fix;atlas.update();draw();return;}
+ if(type==="gps"){fix=JSON.parse(data);atlas.locationChanged();if(!el("station-menu").hidden)stationDetails();if(followCall)updateFollow();else if(el("follow").checked)center=fix;atlas.update();draw();return;}
  if(type==="regionReady"){loadImportedRegion();return;}
  if(type==="stations"){
   stations=new Map();unpositioned=new Map();
