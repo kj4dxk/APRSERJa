@@ -94,3 +94,6 @@ header[data-alert=true]{background:#773819}
 #map-symbols .row button,#range-fields .row>*{flex:1;min-width:0}
 #is-save,#map-filter-status,#map-selection,#is-description{display:block;margin:6px 0;font-size:14px;overflow-wrap:anywhere}
 #map-symbols .row{position:sticky;bottom:0;background:var(--paper)}
+
+.station-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8rem);gap:6px}
+.station-filters>*{min-width:0}

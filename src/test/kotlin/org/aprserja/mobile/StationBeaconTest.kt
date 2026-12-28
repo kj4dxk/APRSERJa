@@ -12,7 +12,12 @@ class StationBeaconTest {
     @Test fun bothTransportsKeepSelectedTableAndCode() {
         for (value in listOf("/R", "/l", "/$", "/_", "\\Q", "2_", "A#")) {
             val selected = StationBeacon(value)
-            assertEquals(value, symbol(selected.internet("W1AAA",fix)))
+            val internet=selected.internet("W1AAA",fix)
+            assertTrue(internet.startsWith("W1AAA>APRS,TCPIP*:="))
+            assertTrue(internet.endsWith("APRSERJa\r\n"))
+            assertTrue(StationCapabilities.messageCapable(internet.substringAfter(':')))
+            assertTrue(StationCapabilities.messageCapable(selected.radio("W1AAA",BeaconPosition(fix)).substringAfter(':')))
+            assertEquals(value, symbol(internet))
             assertEquals(value, symbol(selected.radio("W1AAA",BeaconPosition(fix))))
         }
     }

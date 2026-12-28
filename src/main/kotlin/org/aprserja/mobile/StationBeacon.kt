@@ -8,7 +8,9 @@ internal class StationBeacon(selection: String?) {
     private val pair = selection?.takeIf { it.length == 2 && it[0] in "/\\0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" && it[1].code in 33..126 }
 
     fun internet(account: String, fix: AprsFix): String =
-        AprsProtocol.beacon(account, fix, symbolTable = pair?.get(0) ?: '/', symbol = pair?.get(1) ?: '>')
+        BeaconPackets.position(account, BeaconPosition(fix),
+            BeaconFormat(table = pair?.get(0) ?: '/', symbol = pair?.get(1) ?: '>',
+                timestamp = BeaconTimestamp.NONE, messaging = true), comment = "APRSERJa")
 
     fun radio(account: String, position: BeaconPosition): String {
         val format = if (pair == null) BeaconFormat() else BeaconFormat(table = pair[0], symbol = pair[1])

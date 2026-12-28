@@ -30,6 +30,14 @@ const shell=(...args)=>execFileSync(adb,["-s",device,"shell",...args],{encoding:
   ws.close();return;
  }
  await js("fix=null;center={lat:0,lon:179.99};stations=new Map([['A1FAR',{lat:0,lon:178.99,heard:30}],['Z1NEAR',{lat:0,lon:-179.99,heard:20}],['B1TIE',{lat:0,lon:-179.99,heard:40}]]);unpositioned=new Map([['A1NONE',{heard:50}]]);el('is-unit').value='km'");
+ await js("stations.get('B1TIE').source='RF · direct';stations.get('Z1NEAR').source='RF · digipeated';stations.get('A1FAR').source='TNC · Internet path'");
+ await set("station-source","direct");
+ assert.equal(await js("el('station-list').childElementCount"),1);
+ await set("station-source","rf");
+ assert.equal(await js("el('station-list').childElementCount"),2);
+ await set("station-source","other");
+ assert.equal(await js("el('station-list').childElementCount"),1);
+ await set("station-source","all");
  await set("station-sort","distance");
  const rows=()=>js("Array.from(document.querySelectorAll('#station-list button'),b=>[b.firstChild.textContent,b.querySelector('span')?.textContent])");
  assert.deepEqual(await rows(),[["B1TIE","2.2 km"],["Z1NEAR","2.2 km"],["A1FAR","111.2 km"],["A1NONE","No position"]]);

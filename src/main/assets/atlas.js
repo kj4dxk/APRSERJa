@@ -22,8 +22,15 @@ const atlas=(()=>{
  function renderStations(){
   if(panel!=="stations")return;
   const query=el("station-search").value.trim().toUpperCase();
-  const matches=[...stations.keys(),...unpositioned.keys()].filter(call=>call.toUpperCase().includes(query)).sort();
   const entry=call=>stations.get(call)||unpositioned.get(call);
+  const source=el("station-source").value;
+  const matches=[...stations.keys(),...unpositioned.keys()].filter(call=>{
+   if(!call.toUpperCase().includes(query))return false;
+   const via=entry(call).source||"";
+   return source==="all" || (source==="rf" && via.startsWith("RF")) ||
+    (source==="direct" && via==="RF · direct") || (source==="is" && via==="APRS-IS") ||
+    (source==="other" && via.startsWith("TNC"));
+  }).sort();
   const heard=p=>Math.max(p.heard||0,p.weatherAt||0,p.telemetryAt||0);
   if(el("station-sort").value==="recent")matches.sort((a,b)=>heard(entry(b))-heard(entry(a))||a.localeCompare(b));
   clearTimeout(distanceTimer);
@@ -42,7 +49,7 @@ const atlas=(()=>{
    }
    matches.sort((a,b)=>(distances.get(a)??Infinity)-(distances.get(b)??Infinity)||a.localeCompare(b));
   }
-  const title="Heard stations · "+(query?matches.length+" of ":"")+(stations.size+unpositioned.size);
+  const title="Heard stations · "+(query||source!=="all"?matches.length+" of ":"")+(stations.size+unpositioned.size);
   el("sheet-title").textContent=title;
   const list=el("station-list"),empty=el("station-empty");
   const rows=matches.map(call=>{
@@ -64,7 +71,7 @@ const atlas=(()=>{
    row.append(button);return row;
   });
   list.replaceChildren(...rows);
-  empty.textContent=(stations.size+unpositioned.size)?"No callsigns match your search.":"No stations heard. Check APRS-IS or your TNC in Menu.";
+  empty.textContent=(stations.size+unpositioned.size)?"No stations match. Check the callsign or choose All sources.":"No stations heard. Check APRS-IS or your TNC in Menu.";
   empty.hidden=matches.length>0;
  }
  function remember(){
@@ -297,7 +304,7 @@ const atlas=(()=>{
   el("end-trip").onclick=()=>{trip=null;start=null;place=null;requestFix=false;clearLine();tripStatus("");closePanel();remember();};
   el("route-import").onclick=()=>Radio.region();
   el("station-nav").onclick=()=>{const p=stations.get(el("target-call").value);if(p){pick(p,p.name,p.name);plan("drive");}};
-  for(const id of ["station-sort","station-secondary"]){
+  for(const id of ["station-sort","station-secondary","station-source"]){
    const field=el(id);field.value=localStorage[id]||field.value;
    field.onchange=()=>{localStorage[id]=field.value;el("station-list").scrollTop=0;renderStations();};
   }

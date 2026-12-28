@@ -26,7 +26,6 @@ import org.aprsfoundation.core.AprsIsConfig
 import org.aprsfoundation.core.AprsMessages
 import org.aprsfoundation.core.AprsProtocol
 import org.aprsfoundation.core.AprsStation
-import org.aprsfoundation.core.AprsStationStore
 import org.aprsfoundation.core.AprsTnc
 import org.aprsfoundation.core.RadioPacket
 import org.aprsfoundation.core.ChatSession
@@ -78,7 +77,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
     private var radioAccount = ""
     private val rfReadings = StationReadings()
     private val internetReadings = StationReadings()
-    private var rfStations=emptyList<AprsStation>()
+    private var rfStations=emptyList<Pair<AprsStation,String>>()
     private var internetStations=emptyList<AprsStation>()
     private var observers: Job? = null
     private val tncDevices = AndroidTncDevices(context.applicationContext)
@@ -339,10 +338,18 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             if (request != radioRequest) return@launch
             stopRadio()
             radioAccount=call
-            val stations = AprsStationStore()
+            val stations = RadioPositions()
             val name = codec.protocol.name + " TNC"
             tncName=name
             tncJob = scope.launch {
+                // Expire RF positions even while the modem is quiet or reconnecting.
+                launch {
+                    while(isActive && request==radioRequest) {
+                        delay(15_000)
+                        val snapshot=stations.snapshot(System.currentTimeMillis())
+                        if(snapshot!=rfStations) { rfStations=snapshot;publishStations() }
+                    }
+                }
                 var attempt = 0
                 while (isActive && request==radioRequest) {
                 val link = TncLink(call,AprsTnc(codec.protocol,channel),path,transmit,channel,{call==savedCallsign()}) { event("diagnostic", it) }
@@ -362,8 +369,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                         if(link.canSend())clearBeaconConnectionWarning(call)
                     }) { packet ->
                         val now = System.currentTimeMillis()
-                        stations.receive(packet.line(), now)
-                        val snapshot = stations.snapshot(now)
+                        val snapshot = stations.receive(packet, now)
                         withContext(Dispatchers.Main) { rfReadings.receive(packet.line(),now); rfStations=snapshot;publishStations(); event("diagnostic", link.diagnostics()) }
                     }
                 } catch (cancelled: CancellationException) {
@@ -398,7 +404,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
 
     private fun publishStations() {
         val now = System.currentTimeMillis()
-        val stations=(rfStations.map { it to "RF" } + internetStations.map { it to "APRS-IS" })
+        val stations=(rfStations + internetStations.map { it to "APRS-IS" })
             .sortedByDescending {it.first.heardAtMillis}.distinctBy {it.first.callsign}
         val points = JSONArray()
         for ((station, source) in stations) {
