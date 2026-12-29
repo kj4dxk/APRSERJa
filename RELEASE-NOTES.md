@@ -1,7 +1,7 @@
-# APRSERJa 2026.12.28.2013
+# APRSERJa 2026.12.28.2028
 
-- Open Radio TNC connections and use Edit port to set up VHF and HF separately. Both can receive at once and reconnect independently. The existing radio settings stay in the VHF slot.
-- Station sources now show the receiving band. Only one Android port can transmit at a time. To change bands, reconnect the first with transmit off before enabling the second.
-- Tested on an Android emulator with simulated network KISS modems. Physical radios and VARA HF remain unverified. A single KAM Plus command connection is not switched between bands.
+- Tap Stop beside Following, Co-follow or Resume on the map to forget the station immediately. Menu → Stop following does the same thing.
+- Dragging the map still pauses tracking. Tap Resume to continue, or Stop to remove it even after restarting the app.
+- Starting a new follow now replaces any previously paused station.
 
-Install APRSERJa.apk over your existing copy to retain your settings.
+Install APRSERJa.apk over your existing copy to keep your settings.

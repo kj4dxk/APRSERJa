@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 const atlas=(()=>{
  let panel="map",place=null,start=null,trip=null,requestFix=false,progress=0,muted=localStorage.voiceMuted==="true";
- let maneuverList=[],remainingKm=[],offRoute=0,lastReplan=0,spoken=-1,resumeCamera=null,downloadArea=null;
+ let maneuverList=[],remainingKm=[],offRoute=0,lastReplan=0,spoken=-1,downloadArea=null;
  let occupied=[],selectedCall="",labels=localStorage.mapLabels||"auto",coverageFrame="",coverageRequest="";
  const titles={search:"Search results",place:"Selected place",trip:"Directions",station:"Station details",stations:"Heard stations",messages:"Messages",tools:"Field tools",offline:"Offline maps"};
  function show(name){
@@ -172,7 +172,16 @@ const atlas=(()=>{
  }
  function fixError(message){if(requestFix&&trip){requestFix=false;tripStatus(message+" Choose Use GPS to retry or set a start from search.");remember();}}
  function restore(){
-  let s;try{s=JSON.parse(localStorage.mapSession||"null");}catch(_){return;}
+  let s;
+  try{s=JSON.parse(localStorage.mapSession||"null");}catch(_){}
+  // Existing installations keep their previous map session until the first change.
+  const saved=Radio.read("station-follow");
+  if(saved){
+   try{
+    const target=JSON.parse(saved);
+    s={...s,followCall:target.followCall,bothStations:target.bothStations,resumeCamera:target.resumeCamera};
+   }catch(_){}
+  }
   if(!s){fieldMap.startHome();return;}
   if(validLocation(s.center)&&Number.isFinite(s.scale)){center=s.center;scale=s.scale;}
   start=validLocation(s.start)?s.start:null;place=validLocation(s.place)?s.place:null;resumeCamera=s.resumeCamera;
@@ -185,10 +194,18 @@ const atlas=(()=>{
   }
   if(!trip&&!followCall)fieldMap.startHome();
   cameraButton();draw();
+  if(saved)remember();
  }
- function pausedCamera(){if(followCall)resumeCamera={name:followCall,both:bothStations};stopFollowing();cameraButton();}
+ function pausedCamera(){
+  if(!followCall)return;
+  resumeCamera={name:followCall,both:bothStations};
+  stopFollowing(true);
+  remember();
+ }
  function cameraButton(){
-  const b=el("camera-mode");b.hidden=!followCall&&!resumeCamera;
+  const b=el("camera-mode");
+  el("camera-actions").hidden=el("camera-stop").hidden=el("unfollow").hidden=b.hidden=!followCall&&!resumeCamera;
+  if(b.hidden){b.textContent="";return;}
   b.textContent=followCall?(bothStations?"Co-follow · ":"Following · ")+followCall:"Resume · "+(resumeCamera?.name||"");
  }
  function label(name,x,y,width){

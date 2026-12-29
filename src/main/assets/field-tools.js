@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-let followCall="",bothStations=false,coTimer=0,coRequest=false;
+let resumeCamera=null,followCall="",bothStations=false,coTimer=0,coRequest=false;
 let initializedZoom=false;
 let shownRows=[],trailCall="",trail=[],trailLast=0;
 let cameraFeedback="";
@@ -12,10 +12,18 @@ function showFollowState(message){
  el("follow-state").textContent=message;
  if(cameraFeedback==="follow")setCameraFeedback(message,"follow");
 }
-function stopFollowing(){
+// WebView can defer localStorage writes until after Android kills the process.
+function saveFollowTarget(){
+ if(!Radio.save("station-follow",JSON.stringify({followCall,bothStations,resumeCamera})))
+  setCameraFeedback("Could not save follow settings","error");
+}
+function stopFollowing(paused=false){
+ const changed=!!(followCall||resumeCamera);
+ if(!paused)resumeCamera=null;
  clearCameraFeedback();
  followCall="";bothStations=false;clearInterval(coTimer);showFollowState("");
- el("unfollow").hidden=true;atlas.cameraButton();
+ atlas.cameraButton();
+ if(changed)saveFollowTarget();
 }
 function updateFollow(){
  const station=stations.get(followCall);
@@ -29,12 +37,12 @@ function updateFollow(){
  showFollowState(bothStations?(fix?"Co-following ":"Waiting for your location · ")+followCall:"Following "+followCall);
 }
 function startFollowing(name,both){
- stopFollowing();followCall=name;bothStations=both;el("follow").checked=false;el("unfollow").hidden=false;
+ stopFollowing();followCall=name;bothStations=both;el("follow").checked=false;
  if(both){
   const refresh=()=>{if(!coRequest && !document.hidden && el("gps").textContent!=="Stop GPS"){coRequest=true;Radio.locateMap();}};
   refresh();coTimer=setInterval(refresh,8000);
  }
- updateFollow();atlas.show("map");atlas.cameraButton();atlas.remember();draw();
+ updateFollow();atlas.show("map");atlas.cameraButton();saveFollowTarget();atlas.remember();draw();
 }
 function paintTrail(line){
  if(!followCall||!mapAllows(stations.get(followCall))||trailCall!==followCall||trail.length<2)return;
@@ -199,7 +207,7 @@ function installFieldTools(){
  for(const [id,both] of [["station-follow",false],["station-both",true]])el(id).onclick=()=>{startFollowing(el("target-call").value,both);el("station-menu").hidden=true;};
  el("station-chat").onclick=()=>{el("station-menu").hidden=true;openChat(el("target-call").value);};
  el("station-close").onclick=()=>atlas.show("map");
- el("unfollow").onclick=()=>{stopFollowing();draw();};
+ el("camera-stop").onclick=el("unfollow").onclick=()=>{stopFollowing();atlas.remember();draw();};
  el("follow").onchange=()=>{if(el("follow").checked){stopFollowing();if(fix){center=fix;draw();}}};
  el("beacon-now").onclick=()=>Radio.beaconNow();
  el("back-inbox").onclick=showMessagesInbox;

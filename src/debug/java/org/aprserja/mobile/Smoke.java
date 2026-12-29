@@ -135,7 +135,27 @@ public class Smoke extends Instrumentation {
             runOnMainSync(()->web=findBrowser(a.findViewById(android.R.id.content)));
             if(web==null)throw new IOException("No WebView in main activity");
             await("typeof roads!=='undefined' && roads.length>0");
-            if(phase.equals("pos")){
+            if(phase.equals("follow-stop")){
+                js("startFollowing('NL7D-9',false);atlas.pausedCamera();atlas.remember()");
+                await("el('camera-mode').textContent.includes('Resume') && !followCall");
+                js("el('camera-mode').click();el('unfollow').click()");
+                if(!js("el('camera-mode').hidden && !JSON.parse(localStorage.mapSession).resumeCamera && !JSON.parse(localStorage.mapSession).followCall").equals("true"))
+                    throw new IOException("Stop left a saved follow target or Resume button");
+                for(String both:new String[]{"false","true"}){
+                    js("startFollowing('NL7D-9',"+both+");atlas.pausedCamera()");
+                    await("!el('unfollow').hidden && el('camera-mode').textContent.includes('NL7D-9')");
+                    js("el('camera-mode').click()");
+                    await("followCall==='NL7D-9' && bothStations==="+both);
+                    js("atlas.pausedCamera()");
+                    await("(()=>{if(el('signin').open)el('signin-later').click();const b=el('camera-stop'),r=b.getBoundingClientRect();return r.height>=48 && b===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)})()");
+                    js("el('camera-stop').click();atlas.restore()");
+                    await("!followCall && !bothStations && el('camera-mode').hidden && el('unfollow').hidden");
+                }
+                js("startFollowing('NL7D-9',false);atlas.pausedCamera();startFollowing('N0NEW',false);el('camera-stop').click()");
+                await("!followCall && el('camera-mode').hidden && !JSON.parse(localStorage.mapSession).resumeCamera");
+            }else if(phase.equals("follow-restart")){
+                await("!followCall && !bothStations && el('camera-mode').hidden && el('unfollow').hidden && !JSON.parse(localStorage.mapSession).resumeCamera && !JSON.parse(localStorage.mapSession).followCall");
+            }else if(phase.equals("pos")){
                 File overlay=new File(c.getCacheDir(),"fixture.pos");
                 try(var out=new FileOutputStream(overlay)) {
                     out.write(("* local fixture\nKIH58!3329.10N408548.53WU Test transmitter A\nKIH51!3321.23N408909.WU Missing digits\nWNG642!3420.66N608626.33WU Test transmitter B\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
