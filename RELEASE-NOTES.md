@@ -1,7 +1,7 @@
-# APRSERJa 2026.12.28.0817
+# APRSERJa 2026.12.28.2013
 
-- Open Stations and select Radio, Direct RF, APRS-IS, or Other TNC to filter by the latest position source. Choose All sources to reset.
-- Forwarded Internet and third-party reports stay visible without being counted as direct RF. Old radio positions now expire even while the modem is quiet.
-- APRS-IS position beacons now signal messaging capability and keep your selected symbol.
+- Open Radio TNC connections and use Edit port to set up VHF and HF separately. Both can receive at once and reconnect independently. The existing radio settings stay in the VHF slot.
+- Station sources now show the receiving band. Only one Android port can transmit at a time. To change bands, reconnect the first with transmit off before enabling the second.
+- Tested on an Android emulator with simulated network KISS modems. Physical radios and VARA HF remain unverified. A single KAM Plus command connection is not switched between bands.
 
-Download APRSERJa.apk and install it over your existing copy to retain your settings.
+Install APRSERJa.apk over your existing copy to retain your settings.
