@@ -383,6 +383,18 @@ public class Main extends Activity {
             .putString("is-unit",unit).putString("is-mode",mode).putString("is-terms",terms).commit();
     }
     @JavascriptInterface public String read(String key){return getSharedPreferences("radio",0).getString(key,"");}
+    @JavascriptInterface public boolean saveRadioFields(boolean hf,String raw){
+        try{
+            JSONObject values=new JSONObject(raw);
+            SharedPreferences.Editor editor=getSharedPreferences("radio",0).edit();
+            for(java.util.Iterator<String> names=values.keys();names.hasNext();){
+                String name=names.next();
+                if(!name.startsWith("tnc-"))return false;
+                editor.putString((hf?"hf-":"")+name,values.getString(name));
+            }
+            return editor.commit();
+        }catch(org.json.JSONException malformed){return false;}
+    }
     @JavascriptInterface public boolean save(String key,String value){return getSharedPreferences("radio",0).edit().putString(key,value).commit();}
     @JavascriptInterface public String sample(){try(InputStream in=getAssets().open("boston.osm")){return readRegion(in);}catch(Exception e){return "";}}
     @JavascriptInterface public void importChats(String chats,String outbox){aprs.importLegacy(chats,outbox);}

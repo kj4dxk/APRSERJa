@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 let resumeCamera=null,followCall="",bothStations=false,coTimer=0,coRequest=false;
 let initializedZoom=false;
-let shownRows=[],trailCall="",trail=[],trailLast=0;
+let shownRows=[];
 let cameraFeedback="";
 function setCameraFeedback(message,kind){cameraFeedback=kind;el("gps-state").textContent=message;}
 function clearCameraFeedback(){
@@ -28,11 +28,6 @@ function stopFollowing(paused=false){
 function updateFollow(){
  const station=stations.get(followCall);
  if(!station){if(followCall)showFollowState("Waiting for "+followCall);return;}
- if(trailCall!==followCall){trailCall=followCall;trail=[];trailLast=0;}
- if(station.heard!==trailLast){
-  if(!trail.length||trail[trail.length-1].lat!==station.lat||trail[trail.length-1].lon!==station.lon)trail.push(station);
-  if(trail.length>100)trail.shift();trailLast=station.heard;
- }
  if(bothStations && fix){if(map.clientWidth&&map.clientHeight)mapView.fitPair(station,fix);}else center=station;
  showFollowState(bothStations?(fix?"Co-following ":"Waiting for your location · ")+followCall:"Following "+followCall);
 }
@@ -43,11 +38,6 @@ function startFollowing(name,both){
   refresh();coTimer=setInterval(refresh,8000);
  }
  updateFollow();atlas.show("map");atlas.cameraButton();saveFollowTarget();atlas.remember();draw();
-}
-function paintTrail(line){
- if(!followCall||!mapAllows(stations.get(followCall))||trailCall!==followCall||trail.length<2)return;
- ctx.beginPath();for(let i=1;i<trail.length;i++)line(trail[i-1],trail[i]);
- ctx.strokeStyle="#7b328c";ctx.lineWidth=2;ctx.stroke();
 }
 function stationMenu(x,y){
  const hits=[];

@@ -82,13 +82,23 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
         var pendingRequest = 0L
         var name = ""
         var endpoint = ""
+        var identity = ""
         var tx = false
         var positions = emptyList<Pair<AprsStation,String>>()
         fun status(value:String) = event(statusKey,value)
         fun report(value:String) = event("diagnostic","$label · $value")
     }
     private val bands = listOf(Band("VHF","tncStatus"),Band("HF","hfStatus"))
-    private val output get() = bands.singleOrNull { it.tx }
+    private val output get() = bands.firstOrNull { it.tx && it.label==preferences.getString("primary-band","VHF") }
+        ?: bands.firstOrNull { it.tx }
+    private val replyRoutes = java.util.concurrent.ConcurrentHashMap<Pair<String,String>,Pair<Band,Long>>()
+    private fun recent(account:String,peer:String):Band? {
+        val key=account to peer
+        val route=replyRoutes[key] ?: return null
+        if(android.os.SystemClock.elapsedRealtime()-route.second < 30*60_000L)return route.first
+        replyRoutes.remove(key,route)
+        return null
+    }
     private val tnc get() = output?.link
     private val radioAccount get() = output?.account.orEmpty()
     private val rfReadings = StationReadings()
@@ -261,7 +271,7 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             val internetRepository=object : ChatRepository by store {
                 override suspend fun pending(account: String): List<PendingChat> {
                     val routes=if(radioAccount==account && tnc?.canSend()==true) setOf("is") else setOf("is","best")
-                    return store.pending(account,routes,internetOnlyPeers)
+                    return store.pending(account,routes,internetOnlyPeers).filter { it.route=="is" || recent(account,it.peer)==null }
                 }
             }
             val writes = java.util.concurrent.atomic.AtomicLong()
@@ -270,6 +280,10 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
             val counted = object : AprsMessageTransport by next {
                 override suspend fun sendPending(account: String, message: PendingChat) {
                     next.sendPending(account,message)
+                    writes.incrementAndGet()
+                }
+                override suspend fun acknowledgeReceived(account:String,message:AprsMessage) {
+                    next.acknowledgeReceived(account,message)
                     writes.incrementAndGet()
                 }
                 override suspend fun acknowledge(account: String, recipient: String, id: String) {
@@ -348,19 +362,29 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                 band.status("Check the RF callsign and digipeater path")
                 return@launch
             }
+            fun setting(key:String)=preferences.getString((if(hf)"hf-" else "")+"tnc-"+key,"").orEmpty().trim()
+            val plan=try {
+                RadioPlan(setting("ssid"),setting("msg-paths"),setting("msg-choice").ifBlank{"0"}.toInt(),setting("report-paths"))
+            } catch(e:IllegalArgumentException) {
+                event("tncConflict",e.message ?: "Check SSID and paths")
+                return@launch
+            }
+            val identity=plan.source(call)
+            val cursor=java.util.concurrent.atomic.AtomicLong()
             val pending = ++band.pendingRequest
             migration.await()
             if (pending != band.pendingRequest) return@launch
             val endpoint=if(kind=="tcp") host.trim().lowercase()+":"+port+"/"+channel else kind+":"+device
             val other=bands.first { it!==band }
-            if(other.endpoint==endpoint || transmit && other.tx) {
+            if(other.endpoint==endpoint || transmit && other.tx && identity==other.identity) {
                 event("tncConflict", if(other.endpoint==endpoint) "Choose a separate device or TCP channel. Already used by "+other.label
-                    else "Reconnect "+other.label+" as receive only before enabling transmit here.")
+                    else "Use distinct SSIDs or reconnect "+other.label+" as receive only before enabling transmit here.")
                 return@launch
             }
             val request=++band.request
             stopRadio(band)
             band.endpoint=endpoint
+            band.identity=identity
             band.tx=transmit
             band.account=call
             val stations = RadioPositions()
@@ -377,11 +401,15 @@ class MobileAprs(context: Context, private val event: (String, String) -> Unit) 
                 }
                 var attempt = 0
                 while (isActive && request==band.request) {
-                val link = TncLink(call,AprsTnc(codec.protocol,channel),path,transmit,channel,{call==savedCallsign()}) { band.report(it) }
+                val link = TncLink(call,AprsTnc(codec.protocol,channel),path,transmit,channel,{call==savedCallsign()},plan,cursor,{ peer ->
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    replyRoutes.entries.removeIf { now-it.value.second >= 30*60_000L }
+                    replyRoutes[call to peer]=band to now
+                }) { band.report(it) }
                 band.link = link
                 val radioRepository=object : ChatRepository by store {
                     override suspend fun pending(account:String):List<PendingChat> =
-                        if(transmit) store.pending(account,setOf("rf","best"),internetOnlyPeers) else emptyList()
+                        if(transmit) store.pending(account,setOf("rf","best"),internetOnlyPeers).filter { (recent(account,it.peer) ?: output) === band } else emptyList()
                 }
                 band.chat = ChatSession(call, link, radioRepository, scope) { event("chatError", it) }
                 band.status("Opening $name…")

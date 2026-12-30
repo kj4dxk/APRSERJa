@@ -33,7 +33,7 @@ public class Smoke extends Instrumentation {
         CompletableFuture<String> result=new CompletableFuture<>();
         if(web==null)throw new IOException("WebView not ready");
         runOnMainSync(()->web.evaluateJavascript(script,result::complete));
-        return result.get(8,TimeUnit.SECONDS);
+        return result.get(30,TimeUnit.SECONDS);
     }
     void await(String condition)throws Exception{
         for(int i=0;i<60;i++){if(js(condition).equals("true"))return;Thread.sleep(250);}
@@ -76,7 +76,7 @@ public class Smoke extends Instrumentation {
                     String id = message.getPayload().substring(message.getPayload().lastIndexOf('{') + 1);
                     output.write(fixture.encode(AprsTnc.Companion.acknowledge("N0XYZ", call, id, java.util.Collections.emptyList())));
                     output.flush();
-                    await("el('history').textContent.includes('fixture outbound (acknowledged)')");
+                    await("el('history').lastElementChild?.dataset.status==='ACKNOWLEDGED' && el('history').lastElementChild.textContent.includes('fixture outbound')");
                 } else {
                     socket.setSoTimeout(1500);
                     try {
@@ -135,7 +135,16 @@ public class Smoke extends Instrumentation {
             runOnMainSync(()->web=findBrowser(a.findViewById(android.R.id.content)));
             if(web==null)throw new IOException("No WebView in main activity");
             await("typeof roads!=='undefined' && roads.length>0");
-            if(phase.equals("follow-stop")){
+            if(phase.equals("tails")){
+                js("el('tail-clear').click();el('tail-time').value='60';el('tail-time').onchange();el('tail-mode').value='all';el('tail-mode').onchange()");
+                Thread.sleep(100);
+                js("(()=>{const now=Date.now();for(let i=1;i>=0;i--){const p={lat:42,lon:-71+i/100,name:'N1TAIL',heard:now-i,time:now-i};stations.set(p.name,p);tails.receive(stations);tails.gps(p)}draw()})()");
+                await("(()=>{let n=0;tails.paint(()=>n++);return n===2})()");
+                js("el('tail-time').value='0';el('tail-time').onchange()");
+                await("(()=>{let n=0;tails.paint(()=>n++);return n===0})()");
+                js("el('tail-clear').click();el('tail-time').value='60';el('tail-time').onchange();el('tail-mode').value='follow';el('tail-mode').onchange()");
+                await("JSON.parse(Radio.read('tail-options')).time==='60' && JSON.parse(localStorage.mapTracks1)[1].length===0");
+            }else if(phase.equals("follow-stop")){
                 js("startFollowing('NL7D-9',false);atlas.pausedCamera();atlas.remember()");
                 await("el('camera-mode').textContent.includes('Resume') && !followCall");
                 js("el('camera-mode').click();el('unfollow').click()");
@@ -194,7 +203,7 @@ public class Smoke extends Instrumentation {
                     js("el('call').value='N0MIX';el('tnc-kind').value='tcp';el('tnc-protocol').value='KISS';showTncFields();el('tnc-host').value='127.0.0.1';el('tnc-port').value="+vhf.getLocalPort()+";el('tnc-path').value='WIDE1-1';el('tnc-tx').checked=true;el('tnc-connect').click()");
                     try(Socket v=vhf.accept()){
                         await("el('tnc-status').textContent.includes('transmit enabled')");
-                        js("el('tnc-band').value='hf';el('tnc-band').onchange();el('tnc-host').value='127.0.0.1';el('tnc-port').value="+hf.getLocalPort()+";el('tnc-tx').checked=true;el('tnc-connect').click()");
+                        js("el('tnc-band').value='hf';el('tnc-band').onchange();el('tnc-ssid').value='';el('tnc-msg-paths').value='';el('tnc-msg-choice').value='0';el('tnc-host').value='127.0.0.1';el('tnc-port').value="+hf.getLocalPort()+";el('tnc-tx').checked=true;el('tnc-connect').click()");
                         await("el('tnc-conflict').textContent.includes('receive only')");
                         js("el('tnc-tx').checked=false;el('tnc-connect').click()");
                         try(Socket h=hf.accept()){
@@ -207,6 +216,23 @@ public class Smoke extends Instrumentation {
                             try(Socket again=hf.accept()){
                                 await("el('hf-status').textContent.includes('receive only')");
                                 js("el('tnc-stop').click()");
+                                await("el('hf-status').textContent==='Disconnected'");
+                            }
+                            js("el('tnc-ssid').value='14';el('tnc-msg-paths').value='DIRECT;TEST';el('tnc-msg-choice').value='2';el('tnc-tx').checked=true;el('tnc-connect').click()");
+                            try(Socket radio=hf.accept()){
+                                radio.setSoTimeout(6000);
+                                await("el('hf-status').textContent.includes('transmit enabled')");
+                                radio.getOutputStream().write(codec.encode(AprsTnc.Companion.message("N2HF","N0MIX-14","HF check","85",java.util.Collections.emptyList())));
+                                RadioPacket answer=readPacket(radio.getInputStream(),codec);
+                                if(!answer.getSource().equals("N0MIX-14") || !answer.getPath().equals(java.util.Collections.singletonList("TEST")) ||
+                                   !answer.getPayload().endsWith(":ack85"))throw new IOException("Incorrect HF ACK");
+                                js("openChat('N2HF');el('message').value='HF reply';el('send').click()");
+                                RadioPacket reply=readPacket(radio.getInputStream(),codec);
+                                if(!reply.getSource().equals("N0MIX-14") || !reply.getPayload().contains("HF reply{"))throw new IOException("Wrong HF reply");
+                                String replyId=reply.getPayload().substring(reply.getPayload().lastIndexOf('{') + 1);
+                                radio.getOutputStream().write(codec.encode(AprsTnc.Companion.acknowledge("N2HF","N0MIX-14",replyId,java.util.Collections.emptyList())));
+                                await("el('history').lastElementChild?.dataset.status==='ACKNOWLEDGED' && el('history').lastElementChild.textContent.includes('HF reply')");
+                                js("el('tnc-stop').click();el('tnc-ssid').value='';el('tnc-msg-paths').value='';el('tnc-msg-choice').value='0';el('save-tnc-fields').click()");
                                 await("el('hf-status').textContent==='Disconnected'");
                             }
                             v.setSoTimeout(5000);

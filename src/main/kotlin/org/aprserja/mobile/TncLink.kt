@@ -23,9 +23,13 @@ internal class TncLink(
     private val path: List<String>,
     private val transmit: Boolean, private val channel: Int,
     private val accountMatches: () -> Boolean,
+    private val plan: org.aprsfoundation.core.RadioPlan,
+    private val cursor: java.util.concurrent.atomic.AtomicLong,
+    private val heard: (String) -> Unit,
     private val report: (String) -> Unit
 ) : AprsMessageTransport, Closeable {
     private val incoming = Channel<AprsMessage>(64)
+    private val identity = plan.source(account)
     override val messages = incoming.receiveAsFlow()
     private val writes = Mutex()
     private var resource: Closeable? = null
@@ -34,10 +38,11 @@ internal class TncLink(
 
     private val received = java.util.concurrent.atomic.AtomicLong()
     private val sent = java.util.concurrent.atomic.AtomicLong()
-    fun diagnostics() = codec.protocol.name + " · channel " + channel + " · RX " + received.get() + " · TX " + sent.get()
+    fun diagnostics() = identity + " · " + codec.protocol.name + " · channel " + channel + " · RX " + received.get() + " · TX " + sent.get()
     suspend fun beacon(position: org.aprsfoundation.core.BeaconPosition, symbol: StationBeacon) {
-        val line = symbol.radio(account, position)
-        send(account, RadioPacket(account, "APRS", path, line.substringAfter(':').removeSuffix("\r\n")))
+        val line = symbol.radio(identity, position)
+        send(account, RadioPacket(identity, "APRS", plan.report(path,cursor.get()), line.substringAfter(':').removeSuffix("\r\n")))
+        cursor.incrementAndGet()
     }
 
     suspend fun querySetup(report: (String) -> Unit) = withContext(Dispatchers.IO) {
@@ -84,16 +89,20 @@ internal class TncLink(
                     received.incrementAndGet()
                     receive(packet)
                     val message = packet.content(receiveOnly = true)?.let { AprsMessages.parse(it.line()) }
-                    if (message != null && message.recipient == account) incoming.send(message)
+                    if (message != null && message.recipient == identity) {
+                        if (message.acknowledgement == null && org.aprsfoundation.core.AprsSpatial.heardOnRadio(packet))
+                            heard(message.sender)
+                        incoming.send(message.copy(recipient=account))
+                    }
                 }
             }
         }
 
     override suspend fun sendMessage(account: String, recipient: String, text: String, id: String) =
-        send(account, AprsTnc.message(account, recipient, text, id, path))
+        send(account, AprsTnc.message(identity, recipient, text, id, plan.message(path)))
 
     override suspend fun acknowledge(account: String, recipient: String, id: String) =
-        send(account, AprsTnc.acknowledge(account, recipient, id, path))
+        send(account, AprsTnc.acknowledge(identity, recipient, id, plan.message(path)))
 
     private suspend fun send(account: String, packet: RadioPacket) = withContext(Dispatchers.IO) {
         require(account == this@TncLink.account)

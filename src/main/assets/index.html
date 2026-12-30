@@ -64,7 +64,7 @@
 <details id="tnc-panel"><summary>Radio TNC connections</summary>
   <p role="status">VHF · <span id="tnc-status">Disconnected</span><br>HF · <span id="hf-status">Disconnected</span></p>
   <label>Edit port <select id="tnc-band"><option value="vhf">VHF · primary</option><option value="hf">HF · second radio</option></select></label>
-  <small>Connect each separately. Switching this editor leaves both running. Only one band can transmit at a time. GPS settings apply to both.</small>
+  <small>Connect each separately. Switching this editor leaves both running. Use distinct SSIDs to enable transmit on both. Replies use the receiving band for 30 minutes. GPS settings apply to both.</small>
   <p id="hf-tip" hidden>Use a separate TNC or the modem’s network KISS port. For VARA HF use a dedicated VARA frequency. Leave the path empty for direct operation.</p>
   <p id="tnc-conflict" role="alert"></p>
   <label>Connection <select id="tnc-kind"><option value="usb">USB serial</option><option value="ble">Bluetooth LE</option><option value="bluetooth">Bluetooth Classic</option><option value="tcp">TCP (network or local)</option></select></label>
@@ -72,13 +72,30 @@
   <div id="tnc-device-fields"><select id="tnc-device" aria-label="TNC device"></select><button id="tnc-refresh">Refresh devices</button><p id="tnc-devices-status" role="status"></p></div>
   <div id="tnc-usb-fields"><label>Baud <select id="tnc-baud"><option>1200</option><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option></select></label></div>
   <div id="tnc-tcp-fields" hidden><label>Host <input id="tnc-host" placeholder="127.0.0.1"></label><label>TCP port <input id="tnc-port" type="number" min="1" max="65535" value="8001"></label></div>
+  <label>Preferred RF band for new messages and beacons<select id="primary-band"><option>VHF</option><option>HF</option></select></label>
   <div><label id="tnc-channel-label">Radio channel <input id="tnc-channel" type="number" min="0" max="15" value="0"></label><label>Digipeater path <input id="tnc-path" placeholder="Optional, e.g. WIDE1-1"></label></div>
+  <details><summary>Radio SSID and paths</summary>
+  <label>SSID (blank uses station login)<input id="tnc-ssid" inputmode="numeric" placeholder="0–15"></label>
+  <small>Separate paths with semicolons. DIRECT means no digipeaters. Reconnect to apply.</small>
+  <label>Message paths (up to 8)<input id="tnc-msg-paths" placeholder="DIRECT;WIDE1-1"></label>
+  <label>Message path number (0 uses normal path)<input id="tnc-msg-choice" value="0" inputmode="numeric"></label>
+  <label>Rotating beacon paths (up to 3)<input id="tnc-report-paths" placeholder="DIRECT;WIDE1-1"></label></details>
   <label><input type="checkbox" id="tnc-tx">Enable RF transmit for beacons, messages and acknowledgments, including queued messages</label>
   <label>GPS beaconing <select id="beacon"><option value="off">Off</option><option value="genius">GeniusBeaconing</option><option value="smart">SmartBeaconing</option></select></label>
 <label><input type="checkbox" id="gpx" checked>Record GPX while GPS is running</label><button id="exportGpx">Export latest GPX</button>
 <details><summary>Rig diagnostics</summary><p id="diagnostic">Disconnected</p><button id="discover">Find network KISS TNCs</button><div id="found"></div><button id="setupQuery">Read Mobilinkd audio and PTT settings</button><output id="setupReading"></output><p>For an end-to-end audio and PTT check, send a numbered message to a responding RF station and check its acknowledgment. Inspect input levels and PTT in the modem configuration tool.</p></details>
 <div><button id="save-tnc-fields">Save port settings</button><span id="tnc-save-status" role="status"></span><button id="tnc-connect">Connect TNC</button><button id="tnc-stop">Disconnect</button></div>
 </details><details id="field-options"><summary>Map and field settings</summary>
+<details id="tail-settings"><summary>Track tails</summary>
+<label>Show last<select id="tail-time"><option value="0">Off</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60" selected>1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="1440">24 hours</option><option value="-1">Custom</option></select></label>
+<label id="tail-custom" hidden>Minutes<input type="number" min="1" max="1440" id="tail-minutes" value="60"></label>
+<label><input type="checkbox" id="tail-own" checked>My GPS track</label>
+<label>Station tracks<select id="tail-mode"><option value="follow">Followed station</option><option value="selected">Last selected and followed</option><option value="all">All visible stations</option><option value="none">None</option></select></label>
+<label>Station color<input id="tail-color" type="color" value="#843da4"></label>
+<label>Line width<input id="tail-width" type="range" min="1" max="7" value="3"></label>
+<label><input type="checkbox" id="tail-fade" checked>Fade older segments</label>
+<small>Uses positions received while the map app is running. Stores up to 24 hours or 25,000 points locally. Off pauses collection. My GPS track is blue.</small>
+<button id="tail-clear" type="button">Clear track history</button><small id="tail-state" role="status"></small></details>
 <label>Keep screen awake<select id="screen-awake" aria-describedby="awake-status">
 <option value="always">Always while viewing the map</option>
 <option value="charging" selected>Only while charging</option>
@@ -120,7 +137,7 @@
 <details><summary>How do I get a passcode?</summary><p>Use the APRS-IS passcode for your licensed callsign. The same code works across apps and SSIDs. Choose Receive only while arranging a passcode.</p><button type="button" id="pass-guide">Read passcode instructions</button></details>
 <p id="signin-status" role="status"></p><div class="row"><button type="submit" class="primary">Save and connect</button><button type="button" id="signin-later">Use map offline</button></div>
 </form></dialog>
-<script src="map-view.js"></script><script src="field-tools.js"></script><script src="field-map.js"></script><script src="atlas.js"></script><script src="receive.js"></script><script src="app.js"></script><dialog id="symbol-picker" aria-labelledby="symbol-heading">
+<script src="map-view.js"></script><script src="tracks.js"></script><script src="field-tools.js"></script><script src="field-map.js"></script><script src="atlas.js"></script><script src="receive.js"></script><script src="app.js"></script><dialog id="symbol-picker" aria-labelledby="symbol-heading">
 <h2 id="symbol-heading" tabindex="-1" autofocus>Choose beacon symbol</h2>
 <label>Search by name or code<input id="symbol-filter" type="search" placeholder="RV, laptop, /R" autocomplete="off" autocapitalize="off"></label>
 <div id="symbol-list" aria-label="Station symbols"></div>
